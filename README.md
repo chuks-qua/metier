@@ -6,7 +6,7 @@ The name comes from the French word métier: the trade a person is best at.
 
 | Skill | Say | What it does |
 | --- | --- | --- |
-| [craft](skills/craft/SKILL.md) | `/craft` | Gathers real reference pictures, builds three finished designs you pick between on one canvas, then builds the one you pick. It only runs when you type it. |
+| [craft](skills/craft/SKILL.md) | `/craft` | Gathers real reference pictures, builds three finished designs you pick between on one canvas, then builds the one you pick. It only runs when you type it. Needs Playwright: see its [setup](skills/craft/README.md#setup). |
 
 ## Install
 
@@ -27,20 +27,6 @@ npx skills add chuks-qua/metier
 
 Or copy `skills/*` into `~/.claude/skills/` for Claude Code and
 `~/.agents/skills/` for Codex.
-
-## Requirements
-
-craft's scripts need Python 3.11 or later and Playwright with Chromium:
-
-```sh
-python -m pip install playwright
-python -m playwright install chromium
-```
-
-craft opens web pages in Chromium with its security sandbox on. Ubuntu 23.10
-and later block that sandbox by default. If craft reports "No usable sandbox",
-follow [Chromium's guide to this Ubuntu rule](https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md)
-rather than turning the sandbox off.
 
 ## Make them yours
 
