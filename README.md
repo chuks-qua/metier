@@ -1,6 +1,7 @@
 # metier
 
-My stack of agent skills for Claude Code and Codex.
+My stack of agent skills. Each one replaces the agent's generic first attempt
+at a task with work a developer or designer can pick up and use.
 The name comes from the French word métier: the trade a person is best at.
 
 | Skill | Say | What it does |
