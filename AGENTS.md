@@ -1,6 +1,6 @@
 # Working in metier
 
-metier holds skills that do a person's job the way a skilled person does it.
+metier is a personal stack of agent skills for Claude Code and Codex.
 
 Each skill has a self-contained folder under `skills/`. A skill's tests live in
 `tests/<skill>/`, beside an empty `__init__.py`; tests for the whole repository

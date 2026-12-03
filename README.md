@@ -1,6 +1,6 @@
 # metier
 
-Skills that do a person's job the way a skilled person does it.
+My stack of agent skills for Claude Code and Codex.
 The name comes from the French word métier: the trade a person is best at.
 
 | Skill | Say | What it does |
