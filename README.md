@@ -1,7 +1,7 @@
 # metier
 
 Skills that do a person's job the way a skilled person does it.
-The name comes from the French word metier: the trade a person is best at.
+The name comes from the French word métier: the trade a person is best at.
 
 | Skill | Say | What it does |
 | --- | --- | --- |
