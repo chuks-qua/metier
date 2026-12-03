@@ -1,0 +1,34 @@
+name: release-please
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.release-please-manifest.json']
+
+# A pull request opened with GITHUB_TOKEN does not start the verify workflow.
+# This is accepted because a release pull request only changes CHANGELOG.md,
+# the manifest and the plugin version.
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: release-please-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
+        id: release
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          target-branch: main
+          # A merged release PR only needs its tag and release; a manual run opens the next release PR.
+          skip-github-pull-request: ${{ github.event_name == 'push' }}
