@@ -1,0 +1,11 @@
+{
+  "name": "metier",
+  "owner": { "name": "chuks-qua" },
+  "plugins": [
+    {
+      "name": "metier",
+      "source": "./",
+      "description": "Skills that do a person's job the way a skilled person does it. Starts with craft, which designs product UI the way a designer does."
+    }
+  ]
+}
