@@ -18,5 +18,9 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m playwright install --with-deps chromium
+      # craft's capture script keeps Chromium's sandbox on because it opens pages from the web.
+      # Ubuntu 23.10 and later block the user namespaces that sandbox needs, so allow them here
+      # rather than turning the sandbox off in the script.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: python scripts/verify.py
       - run: python -m unittest discover -s tests -v
