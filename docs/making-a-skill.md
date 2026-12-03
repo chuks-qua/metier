@@ -1,6 +1,6 @@
 # A working model for skills that do a person's job
 
-Status: working model. It comes from one skill, `craft` (design), built from 26 to 30 November 2026. Treat it as unproven until a second skill has been built with it. For a mechanical task, such as a release, expect exact steps to matter more than habits.
+Status: working model, built with one skill so far: `craft` (design), from 26 to 30 November 2026. Each new skill built with it tests it again, so expect it to change. For a mechanical task, such as a release, expect exact steps to matter more than habits.
 
 Use this when a skill is meant to make the model do a job the way a skilled person does it.
 
