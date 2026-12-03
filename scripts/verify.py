@@ -63,8 +63,9 @@ def verify(root):
         status = "FAIL" if len(failures) > start else "PASS"
         print(f"{status} {label}{note}")
 
+    # Untracked files count too, so a local run catches a new file before `git add`.
     tracked = subprocess.run(
-        ["git", "-C", str(root), "ls-files", "-z", "--cached", "--", "."],
+        ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "."],
         capture_output=True, check=False,
     )
     if tracked.returncode:
@@ -74,6 +75,9 @@ def verify(root):
     paths = [Path(name) for name in tracked.stdout.decode("utf-8").split("\0") if name]
     texts = {}
     for path in paths:
+        if path == Path(".private-words"):
+            # The list itself names every private word, and never belongs in the repository.
+            continue
         target = root / path
         if not target.resolve().is_relative_to(root):
             fail(path, 1, "tracked path leaves the root")

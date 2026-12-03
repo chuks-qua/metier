@@ -49,6 +49,8 @@ class VerifyTests(unittest.TestCase):
             content = "person" + "@" + "invalid.test\n" + "Z:" + "\\folder\\file\n" + private_word.upper() + "\n"
             (root / "content.txt").write_text(content, encoding="utf-8")
             subprocess.run(["git", "-C", str(root), "add", "content.txt"], check=True, capture_output=True)
+            # A new file is checked before it is added.
+            (root / "draft.md").write_text("person" + "@" + "invalid.test\n", encoding="utf-8")
             result = self.run_verifier(root)
             output = result.stdout + result.stderr
             self.assertEqual(result.returncode, 1, output)
@@ -56,6 +58,8 @@ class VerifyTests(unittest.TestCase):
             self.assertIn("content.txt:1: contains an email address", output)
             self.assertIn("content.txt:2: contains a Windows drive path", output)
             self.assertIn("content.txt:3: matches a private word", output)
+            self.assertIn("draft.md:1: contains an email address", output)
+            self.assertNotIn(".private-words", output)
             self.assertNotIn(private_word, output.lower())
             self.assertNotIn("All checks passed", output)
 
