@@ -1,0 +1,23 @@
+/* craft wireframe kit: paste whole into a low-fi draft's <style>, then add layout only.
+   Plain elements are styled. Classes: main (the main action), box (a group), msg (a message),
+   field-error, muted, big (a large figure), ph (a picture, labelled with what goes there). */
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#333;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+h1,h2,h3{font-weight:600;line-height:1.25;margin:0 0 .5em}
+h1{font-size:26px}h2{font-size:20px}h3{font-size:16px}
+p{margin:0 0 1em}
+small,.muted{color:#777}small{font-size:14px}
+.big{font-size:32px;font-weight:600;line-height:1.15}
+a{color:#333;text-decoration:underline;text-underline-offset:2px}
+hr{border:0;border-top:1px solid #ddd;margin:24px 0}
+label{display:block;margin:0 0 6px}
+input,select,textarea{display:block;width:100%;font:inherit;color:#333;background:#fff;border:1px solid #999;border-radius:4px;padding:10px 12px}
+input[type=checkbox],input[type=radio]{display:inline-block;width:auto;margin:0 8px 0 0;accent-color:#666}
+button,.button{display:inline-block;font:inherit;color:#333;background:#fff;border:1px solid #999;border-radius:4px;padding:10px 16px;text-decoration:none;cursor:pointer}
+.main{background:#666;border-color:#666;color:#fff}
+.box{border:1px solid #ccc;border-radius:6px;padding:16px}
+.msg{border:1px dashed #888;background:#f4f4f4;border-radius:4px;padding:12px 14px;margin:0 0 16px}
+.field-error{font-size:14px;font-weight:600;margin:0 0 6px}
+.ph{display:flex;align-items:center;justify-content:center;min-height:120px;background:#eee linear-gradient(to top right,transparent calc(50% - 1px),#ccc 50%,transparent calc(50% + 1px));border:1px solid #ccc;color:#777;font-size:14px}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #ddd}th{font-weight:600}
+:focus-visible{outline:2px solid #333;outline-offset:2px}

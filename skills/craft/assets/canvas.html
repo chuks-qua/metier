@@ -1,0 +1,871 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Canvas</title>
+<!-- craft's pick canvas. scripts/make_canvas.py copies this page and puts the candidates in the craft-data
+     block below; open the copy it writes, not this file. -->
+
+<style>
+:root{
+  --c-fg:var(--foreground,#1c1b19);--c-muted:var(--muted-foreground,#6d6a64);--c-line:var(--border,#dcd9d2);
+  --c-chip:var(--muted,#e9e6e0);--c-ring:var(--ring,#1c1b19);--c-bg:var(--background,#fff);
+  --c-radius:var(--radius,10px);--c-font:var(--font-sans,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif)
+}
+body{margin:0;font:13px/1.45 var(--c-font);color:var(--c-fg)}
+body.standalone{background:#f3f1ec;padding:16px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:left;cursor:pointer}
+[hidden],body:not(.beside):not(.standalone) .alone{display:none !important}
+
+/* One scale: 4, 8, 12, 16, 24. Page edges are 16. Both headers are 48 high and share one line. */
+.app{display:flex;box-sizing:border-box;height:640px;border:1px solid var(--c-line);border-radius:var(--c-radius);overflow:hidden}
+.panel{flex:none;width:288px;display:flex;flex-direction:column;border-right:1px solid var(--c-line);min-height:0}
+.phead,.mhead{flex:none;box-sizing:border-box;height:48px;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid var(--c-line)}
+.phead h1{margin:0;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plist{position:relative;flex:1;min-height:0;overflow:auto;padding:8px;overscroll-behavior:contain}
+
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+/* On a narrow header the earlier parts give way first, so the last one (where you are) stays readable. */
+.crumb{flex:1 1 0;min-width:0;display:flex;margin:0;font-size:13px;font-weight:400;white-space:nowrap}
+.crumb>*{min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
+.crumb>:last-child{flex:0 0 auto;max-width:100%}
+.crumb b{font-weight:600}
+.crumb .sep{flex:none;color:var(--c-muted);white-space:pre}
+.mdir{flex:none;margin:0;padding:8px 16px;font-size:12px;color:var(--c-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stage{position:relative;flex:1;min-height:0}
+
+/* Controls: the pill switch, and 32 high buttons to match it. */
+.seg{flex:none;display:inline-flex;align-items:center;border:1px solid var(--c-line);border-radius:999px;padding:2px;gap:2px}
+.seg button{all:unset;cursor:pointer;padding:4px 11px;border-radius:999px;color:var(--c-muted);font-size:12.5px;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--c-chip);color:var(--c-fg);font-weight:600}
+.seg button:hover{color:var(--c-fg)}
+.seg output{min-width:3.4em;text-align:center;font-variant-numeric:tabular-nums;font-size:12.5px}
+.seg.wide{display:flex;margin:4px 8px 8px}
+.seg.wide button{flex:1;text-align:center}
+.btn{flex:none;display:inline-flex;align-items:center;box-sizing:border-box;height:32px;padding:0 12px;border:1px solid var(--c-line);border-radius:6px;font-size:12.5px;color:var(--c-muted);text-decoration:none;white-space:nowrap}
+.btn:hover{color:var(--c-fg)}
+
+/* The panel. Row text starts at 16, like the header's. */
+.row{display:flex;align-items:center;gap:8px;box-sizing:border-box;width:100%;min-height:32px;padding:4px 8px;border-radius:6px;font-size:13px;line-height:20px}
+.row:hover,.th:hover,.step:hover{background:color-mix(in srgb,var(--c-chip) 55%,transparent)}
+.row[aria-current=true],.th[aria-current=true]{background:var(--c-chip);font-weight:600}
+.dsg b{flex:none;width:12px;font-weight:700}
+.dsg.on span{font-weight:600}
+.quiet{display:block;box-sizing:border-box;width:100%;padding:4px 8px;font-size:12px;line-height:20px;color:var(--c-muted);text-decoration:underline;text-underline-offset:2px}
+.quiet:hover{color:var(--c-fg)}
+.sub{margin:-4px 0 4px 28px}
+.open-pane{margin:0 0 16px}
+.thumbs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 4px;padding:4px 0 0}
+.thumbs.p{grid-template-columns:repeat(3,minmax(0,1fr))}
+.th{display:block;padding:4px;border-radius:6px;font-size:12px;line-height:16px}
+.th .nm{display:block;margin-top:4px;overflow-wrap:anywhere}
+.thumbs.p .nm{text-align:center}
+.th .shot{width:100%;aspect-ratio:1440/900}
+.thumbs.p .shot{width:auto;height:96px;aspect-ratio:390/844;margin:0 auto}
+.steps{list-style:none;margin:0 0 4px 16px;padding:0}
+.step{display:flex;gap:8px;box-sizing:border-box;width:100%;padding:4px 8px;border-radius:6px;font-size:12px;line-height:18px;color:var(--c-muted)}
+.step i{font-style:normal;flex:none;width:16px;text-align:center}
+.step.done{color:var(--c-fg)}
+.step.cur{background:var(--c-fg);color:var(--c-bg);font-weight:600}
+
+/* A live picture of a design at one state. Nothing in it takes a click or focus; the tile around it is the button. */
+.shot{position:relative;box-sizing:border-box;overflow:hidden;border:1px solid var(--c-line);border-radius:4px;background:#fff}
+.shot iframe{position:absolute;left:0;top:0;pointer-events:none}
+
+/* The board of all designs. */
+.view{position:absolute;inset:0;overflow:auto;background-image:radial-gradient(circle,var(--c-line) 1px,transparent 1.3px);background-size:18px 18px;
+  cursor:grab;overscroll-behavior:contain}
+[data-view=one] .view,[data-view=play] .view{overflow:hidden;cursor:default}
+[data-view=grid] .view{cursor:default;overflow-x:hidden;overflow-y:auto;scrollbar-gutter:stable}
+.panning .view{cursor:grabbing}
+.board{position:relative;min-width:100%;min-height:100%}
+[data-view=grid] .board{display:none}
+.card{position:absolute;left:0;top:0}
+.card.lifted .frame{box-shadow:0 0 0 2px var(--c-ring),0 12px 32px rgba(0,0,0,.18)}
+/* Hidden, not removed, so a design keeps its screen and scroll while another is shown. */
+.card.away{visibility:hidden}
+.card.solo .top{display:none}
+.top{cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;padding-bottom:8px}
+.dragging,.dragging *{cursor:grabbing !important}
+.dragging iframe,.panning iframe{pointer-events:none}
+.head{display:flex;gap:8px;align-items:center;min-width:0;height:32px}
+.letter{font-weight:700;flex:none}
+.name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;margin-right:auto}
+/* A zoomed-out card is too narrow for its buttons and its name; the name stays, and the buttons are in the list and the header. */
+.card{container-type:inline-size}
+@container (max-width:280px){.head .btn{display:none}}
+/* Every direction line takes two lines' room, so frames in a row start level whatever the text. */
+.dir{color:var(--c-muted);font-size:12px;line-height:1.45;margin:0;height:2.9em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.frame{position:relative;overflow:hidden;border:1px solid var(--c-line);border-radius:var(--c-radius);background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.06),0 8px 24px rgba(0,0,0,.08)}
+iframe{border:0;display:block;transform-origin:0 0;background:#fff}
+/* Over the top of the frame, so it cannot be missed and the frame keeps its size. */
+.note{position:absolute;left:8px;right:8px;top:8px;margin:0;padding:6px 10px;border-radius:6px;background:#7a2e0e;color:#fff;font-size:12px;line-height:1.4;pointer-events:none}
+
+/* Every state as a labelled frame. */
+.grid{display:none}
+[data-view=grid] .grid{display:block}
+.tiles{display:flex;flex-wrap:wrap;gap:16px;padding:16px;align-content:flex-start}
+.tile{flex:none;display:block}
+.tile .cap{display:block;margin-bottom:4px;font-size:12px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .shot{border-radius:var(--c-radius);box-shadow:0 1px 2px rgba(0,0,0,.06),0 8px 24px rgba(0,0,0,.08)}
+.tile:hover .shot{border-color:var(--c-fg)}
+
+/* The player: one row, floated at the bottom of the board. The script centres it under the frame and sizes the
+   frame so the two never overlap. It keeps one shape while idle, playing and paused. */
+.pbar{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:12px;
+  box-sizing:border-box;height:50px;padding:8px 12px;background:var(--c-bg);border:1px solid var(--c-line);border-radius:var(--c-radius);
+  box-shadow:0 4px 16px rgba(0,0,0,.14)}
+.btns{flex:none;display:flex;gap:8px}
+.ib{box-sizing:border-box;flex:none;width:40px;height:32px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--c-line);border-radius:6px;
+  color:var(--c-fg);background:var(--c-bg)}
+.ib svg{display:block;width:18px;height:18px}
+.ib.main{background:var(--c-fg);color:var(--c-bg);border-color:var(--c-fg)}
+.ib:disabled{opacity:.4;cursor:default}
+.track{flex:1;min-width:96px;display:flex;gap:4px;align-items:center}
+.sg{flex:1;min-width:0;height:24px;padding:9px 0;background-clip:content-box;background-color:var(--c-line)}
+.sg.done{background-color:var(--c-muted)}
+.sg.cur{background-color:var(--c-fg)}
+.idle{flex:1;min-width:0;font-size:12px;color:var(--c-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.count{flex:none;font-size:12.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.chk{flex:none;display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--c-muted);white-space:nowrap;cursor:pointer}
+.chk input{margin:0;accent-color:var(--c-fg)}
+
+@media (max-width:1000px){
+  .panel{width:200px}
+  .thumbs.p{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--c-ring);outline-offset:2px}
+.panel button:focus-visible{outline-offset:-2px}
+</style>
+</head>
+<body>
+<script type="application/json" id="craft-data">__DATA__</script>
+<div class="app" id="app">
+  <nav class="panel" aria-label="Designs, states and paths">
+    <div class="phead"><h1 id="title"></h1></div>
+    <div class="plist" id="plist"></div>
+  </nav>
+  <main class="main">
+    <div class="mhead">
+      <h2 class="crumb" id="crumb"></h2>
+      <div class="seg" role="group" aria-label="Width"><button data-width="desktop">Desktop</button><button data-width="phone">Phone</button></div>
+      <div class="seg" role="group" aria-label="Zoom" id="zoomseg"><button id="out" aria-label="Zoom out">&minus;</button><output id="pct" aria-live="polite"></output><button id="in" aria-label="Zoom in">+</button></div>
+      <div class="seg" role="group" aria-label="Arrange" id="arrange"><button id="fit">Fit all</button><button id="line">Line up</button></div>
+      <a class="btn alone" id="mopen" href="#" hidden title="Open this design by itself, on the screen it shows now">Open</a>
+    </div>
+    <p class="mdir" id="mdir" hidden></p>
+    <div class="stage">
+      <div class="view" id="view"><div class="board" id="board"></div><div class="grid" id="grid"></div></div>
+      <div class="pbar" id="pbar" role="group" aria-label="Play controls" hidden>
+        <span class="btns">
+          <button type="button" class="ib" id="p-again"></button>
+          <button type="button" class="ib main" id="p-toggle"></button>
+          <button type="button" class="ib" id="p-next"></button>
+        </span>
+        <div class="track" id="p-track"></div>
+        <span class="count" id="p-count"></span>
+        <label class="chk"><input type="checkbox" id="p-reduced">Reduced motion</label>
+      </div>
+    </div>
+  </main>
+</div>
+<script>
+(function(){
+  var SIZES = {desktop:[1440, 900], phone:[390, 844]};
+  var STEPS = [0.1, 0.15, 0.2, 0.25, 0.33, 0.5, 0.67, 0.75, 1];
+  var PAD = 16, GAP = 16, CAPTION = 22;
+  var NEEDS = "This design's play mode does not offer the controls the canvas needs.";
+  var ICON = {
+    again: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4v5h5"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
+    play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>',
+    next: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5v14l10-7z"/><rect x="17" y="5" width="3" height="14" rx="1"/></svg>'
+  };
+  var data = JSON.parse(document.getElementById('craft-data').textContent);
+  var app = document.getElementById('app'), view = document.getElementById('view'), board = document.getElementById('board');
+  var grid = document.getElementById('grid'), plist = document.getElementById('plist'), pbar = document.getElementById('pbar');
+  var crumb = document.getElementById('crumb'), mdir = document.getElementById('mdir'), mopen = document.getElementById('mopen');
+  var standalone = !getComputedStyle(document.documentElement).getPropertyValue('--background').trim();
+  if (standalone) document.body.classList.add('standalone');
+  document.getElementById('title').textContent = data.title;
+
+  function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function btn(cls, text){ var b = el('button', cls, text); b.type = 'button'; return b; }
+  function flag(e, name, on){ if (on) e.setAttribute(name, 'true'); else e.removeAttribute(name); }
+  function isPlay(search){ return /[?&]state=play(&|$)/.test(search); }
+  function stateOf(search){ return (search.match(/[?&]state=([^&]*)/) || [, ''])[1]; }
+  // A state's name is its id, read as words; the page with no ?state= is the first.
+  function readable(id){ if (!id) return 'First state'; var t = id.replace(/[-_]+/g, ' ').trim(); return t.charAt(0).toUpperCase() + t.slice(1); }
+
+  // Where each design sits is kept per width, in the design's own pixels, and remembered between visits
+  // when the browser allows it. The layout lives in the browser, not in this file, and is keyed to the
+  // candidates folder, so a rebuilt canvas for the same work opens the way the user left it.
+  var store = null;
+  try { store = window.localStorage; store.getItem('craft'); } catch (e) { store = null; }
+  var key = 'craft-canvas:' + data.board;
+  var saved = {};
+  try { saved = JSON.parse((store && store.getItem(key)) || '{}') || {}; } catch (e) { saved = {}; }
+  function own(o){ return o && typeof o === 'object' ? o : {}; }
+  var count = data.candidates.length;
+  var state = {
+    at: saved.at === 'design' ? 'design' : 'board',
+    active: saved.active >= 0 && saved.active < count ? saved.active : 0,
+    width: SIZES[saved.width] ? saved.width : (view.clientWidth < 1100 ? 'phone' : 'desktop'),
+    showOthers: !!saved.showOthers,
+    zoom: own(saved.zoom), places: own(saved.places),
+    // Per design: the still screen it was on, its side (states or play) and whether all its states show,
+    // so a reload, by hand or after a rebuild, comes back to it.
+    screens: own(saved.screens), side: own(saved.side), grid: own(saved.grid),
+    picked: saved.picked || ''
+  };
+  function save(){ if (store) { try { store.setItem(key, JSON.stringify(state)); } catch (e) {} } }
+  var pickedIndex = data.candidates.map(function(c){ return c.id; }).indexOf(data.picked);
+  // The first time the canvas carries the user's pick, open on it alone; after that the user's own view wins.
+  if (pickedIndex >= 0 && state.picked !== data.picked) { state.at = 'design'; state.active = pickedIndex; state.picked = data.picked; state.showOthers = false; }
+  function hideOthers(){ return pickedIndex >= 0 && !state.showOthers; }
+
+  // Runs inside each design before its own scripts. An embedded page has no address of its own, so
+  // this stands in for one: reading location.search or location.href gives the current state, setting
+  // either asks the canvas to reload this design in the new state, and history.pushState only records
+  // the state, as it would in a browser, instead of throwing.
+  // Given the design's source, the page runs alone: Open made it a page of its own from the canvas's copy,
+  // because the canvas cannot reach the design's file. With no canvas around it, a change of state loads a
+  // new copy in that state.
+  function shim(id, search, source){
+    var read = false, alone = typeof source === 'string';
+    function clean(v){ v = String(v == null ? '' : v).split('#')[0]; var q = v.indexOf('?'); v = q < 0 ? '' : v.slice(q); return v === '?' ? '' : v; }
+    function tell(message){ if (!alone) parent.postMessage(message, '*'); }
+    function at(v){ search = clean(v); tell({craftAt:id, search:search}); }
+    function go(v){
+      if (!alone) { parent.postMessage({craftNav:id, search:clean(v)}, '*'); return; }
+      var literal = function(x){ return JSON.stringify(x).replace(/</g, '\\u003c'); };
+      var tag = '<script>(' + shim + ')(' + [id, clean(v), source].map(literal).join(',') + ')<\/script>';
+      var head = source.match(/<head[^>]*>/i);
+      var html = head ? source.replace(head[0], function(){ return head[0] + tag; }) : tag + source;
+      location.href = URL.createObjectURL(new Blob([html], {type: 'text/html'}));
+    }
+    window.__craft = {
+      get search(){ read = true; return search; },
+      set search(v){ v = String(v); go(v.charAt(0) === '?' ? v : '?' + v); },
+      get href(){ read = true; return 'about:srcdoc' + search; },
+      // Only a change of state stays in the canvas; any other address is a real link and is followed.
+      set href(v){ v = String(v); if (v.charAt(0) === '?' || v.indexOf('about:srcdoc') === 0) go(v); else location.href = v; }
+    };
+    // A page that never looked at its address cannot be on the screen the canvas asked for, so say so
+    // rather than let its first screen pass for that one.
+    window.addEventListener('load', function(){ if (search && !read) tell({craftUnread:id, search:search}); });
+    ['pushState', 'replaceState'].forEach(function(name){
+      history[name] = function(data, title, url){ if (url != null) at(url); };
+    });
+    // An embedded page resolves its links against the canvas's address, so a link back to its own page, such
+    // as href="#terms", "?state=forgot" or "", and a form sent to "#", would load the canvas itself into the
+    // frame. Keep those in the design: a fragment moves within the page, as it would on its own, and an
+    // address asks for a state. Pages that handle the event themselves call preventDefault first, so
+    // listening on window, last, leaves those alone.
+    function home(url){ return String(url).split(/[?#]/)[0] === document.baseURI.split(/[?#]/)[0]; }
+    window.addEventListener('click', function(e){
+      if (e.defaultPrevented) return;
+      var a = e.target.closest && e.target.closest('a[href]');
+      var href = a && a.getAttribute('href');
+      if (href == null) return;
+      if (href.charAt(0) === '#') { e.preventDefault(); location.hash = href; }
+      else if (href.charAt(0) === '?') { e.preventDefault(); window.__craft.search = href; }
+      else if (home(a.href)) { e.preventDefault(); go(search); }
+    });
+    // A form with no address is sent to its own page too. One sent by GET carries its fields in the address,
+    // which may name a state; any other goes to the state its address names, or stays on its screen. A
+    // dialog's form only closes the dialog.
+    window.addEventListener('submit', function(e){
+      var form = e.target, action = form.getAttribute('action') || '';
+      if (e.defaultPrevented || form.method === 'dialog' || (action && !home(form.action))) return;
+      e.preventDefault();
+      go(form.method === 'get' ? '?' + new URLSearchParams(new FormData(form, e.submitter))
+        : action.charAt(0) === '?' ? action : search);
+    });
+    // A design in play mode marks its own bar with data-craft-play. In the canvas that bar is hidden and the
+    // canvas's player works the page through window.craftPlay. Alone, the page keeps its own bar.
+    if (alone) return;
+    var hide = document.createElement('style'); hide.textContent = '[data-craft-play]{display:none !important}';
+    (document.head || document.documentElement).appendChild(hide);
+    var DO = ['start', 'pause', 'resume', 'next', 'jump', 'restart', 'reduced'];
+    // Only on the play screen: a design may keep its bar in the page, unused, on its still screens. Read after
+    // this load event's other handlers, so a page that sets window.craftPlay in its own load handler still counts.
+    window.addEventListener('load', function(){
+      if (!/[?&]state=play(&|$)/.test(search)) return;
+      setTimeout(function(){
+        var cp = window.craftPlay;
+        if (!cp || typeof cp.listen !== 'function' || DO.some(function(n){ return typeof cp[n] !== 'function'; })) {
+          if (document.querySelector('[data-craft-play]')) parent.postMessage({craftPlayMissing:id, search:search}, '*');
+          return;
+        }
+        var paths = (Array.isArray(cp.paths) ? cp.paths : []).map(function(p){
+          return {id:String(p.id), name:String(p.name), steps:(Array.isArray(p.steps) ? p.steps : []).map(String)};
+        });
+        parent.postMessage({craftPlay:id, search:search, paths:paths}, '*');
+        cp.listen(function(s){
+          s = s || {};
+          parent.postMessage({craftPlayStatus:id, search:search, status:{path:s.path, step:s.step, total:s.total, playing:s.playing, ended:s.ended, reduced:s.reduced}}, '*');
+        });
+      }, 0);
+    });
+    window.addEventListener('message', function(e){
+      var d = e.data; if (e.source !== parent || !d || DO.indexOf(d.craftPlayDo) < 0) return;
+      var cp = window.craftPlay; if (cp && typeof cp[d.craftPlayDo] === 'function') cp[d.craftPlayDo](d.value);
+    });
+  }
+  function literal(v){ return JSON.stringify(v).replace(/</g, '\\u003c'); }
+  function page(c, search, alone){
+    var tag = '<script>(' + shim + ')(' + [c.id, search].concat(alone ? [c.html] : []).map(literal).join(',') + ')<\/script>';
+    var head = c.html.match(/<head[^>]*>/i);
+    return head ? c.html.replace(head[0], function(){ return head[0] + tag; }) : tag + c.html;
+  }
+  // Open shows the design by itself, on the screen it shows now: its own file where the canvas sits beside
+  // it, and otherwise a page made from the canvas's copy, such as when a viewer serves the canvas alone.
+  function openAlone(e, c, link){
+    if (document.body.classList.contains('beside') && c.file) { link.href = c.file + (c.search || ''); return; }
+    e.preventDefault();
+    location.href = URL.createObjectURL(new Blob([page(c, c.search || '', true)], {type: 'text/html'}));
+  }
+
+  // A picture of a design at one state: a live frame that loads when it first scrolls into view, so a long
+  // list of states costs nothing until it is looked at. Nothing inside takes focus or clicks.
+  function watcher(root){
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(en){ if (en.isIntersecting) { io.unobserve(en.target); en.target.load(); } });
+    }, {root: root, rootMargin: '120px'});
+    return io;
+  }
+  var panelWatch = watcher(plist), gridWatch = watcher(view);
+  var shots = [];
+  function liveShot(c, search, io){
+    var box = el('div', 'shot'), frame = document.createElement('iframe');
+    frame.setAttribute('inert', ''); frame.setAttribute('aria-hidden', 'true'); frame.tabIndex = -1;
+    box.appendChild(frame);
+    box.load = function(){ frame.srcdoc = page(c, search); };
+    io.observe(box); shots.push(box);
+    return box;
+  }
+  function scaleShot(box){
+    var s = size(), w = box.clientWidth, h = box.clientHeight, f = box.firstChild;
+    if (!w) return;
+    f.style.width = s[0] + 'px'; f.style.height = s[1] + 'px';
+    f.style.transform = 'scale(' + Math.max(w / s[0], h / s[1]) + ')';
+  }
+
+  var front = 1;
+  var cards = data.candidates.map(function(c, i){
+    var card = el('section', 'card'), top = el('div', 'top'), head = el('div', 'head');
+    top.title = 'Drag to move';
+    head.append(el('span', 'letter', c.letter), el('span', 'name', c.name));
+    var play = null;
+    if (c.plays) {
+      play = btn('btn', 'Play'); play.addEventListener('click', function(){ openSide(c, 'play'); });
+      head.appendChild(play);
+    }
+    // The design by itself, for tools that cannot look inside the frame.
+    var open = el('a', 'btn alone', 'Open'); open.href = c.file || '#'; open.title = 'Open this design by itself, on the screen it shows now';
+    open.addEventListener('click', function(e){ openAlone(e, c, open); });
+    head.appendChild(open);
+    var dir = el('p', 'dir', c.direction);
+    top.append(head, dir);
+    var frame = el('div', 'frame'), iframe = document.createElement('iframe'); iframe.title = c.letter + ', ' + c.name;
+    var note = el('p', 'note'); note.setAttribute('role', 'status'); note.hidden = true;
+    frame.append(iframe, note);
+    card.append(top, frame); board.appendChild(card);
+    top.addEventListener('pointerdown', function(e){ drag(c, e); });
+    card.addEventListener('pointerdown', function(){ lift(c); });
+    c.card = card; c.top = top; c.frame = frame; c.iframe = iframe; c.note = note; c.index = i;
+    c.screens = [''].concat(c.states);
+    c.side = state.side[c.id] === 'play' && c.plays ? 'play' : 'states';
+    c.grid = !!state.grid[c.id] && c.side === 'states' && c.screens.length > 1;
+    c.still = state.screens[c.id] && !isPlay(state.screens[c.id]) ? state.screens[c.id] : '';
+    show(c, c.side === 'play' ? '?state=play' : c.still);
+    return c;
+  });
+
+  // Loads the design in a search; play is a side of the design, not a screen of it.
+  function show(c, search){
+    var play = c.plays && isPlay(search);
+    c.search = search; c.note.hidden = true;
+    c.play = {paths: null, status: null, missing: false, rows: []};
+    c.side = play ? 'play' : 'states';
+    if (!play) c.still = search;
+    c.iframe.srcdoc = page(c, search);
+    remember(c);
+  }
+  function remember(c){ state.screens[c.id] = c.still; state.side[c.id] = c.side; state.grid[c.id] = c.grid; save(); }
+  function send(c, what, value){ if (c.iframe.contentWindow) c.iframe.contentWindow.postMessage({craftPlayDo: what, value: value}, '*'); }
+
+  // The panel is built once: the pictures in it are live frames, so it is updated in place, never rebuilt.
+  var toggle = btn('quiet'), allRow = btn('row', 'All designs');
+  toggle.addEventListener('click', function(){
+    state.showOthers = !state.showOthers;
+    if (state.showOthers) state.at = 'board'; else { state.at = 'design'; state.active = pickedIndex; }
+    layout(); save();
+  });
+  allRow.addEventListener('click', function(){ state.at = 'board'; layout(); view.scrollLeft = 0; view.scrollTop = 0; save(); });
+  plist.append(toggle, allRow);
+  cards.forEach(function(c, i){
+    var sec = el('div'), row = btn('row dsg'), can = null;
+    row.append(el('b', null, c.letter), el('span', null, c.name));
+    row.addEventListener('click', function(){ openDesign(i); });
+    sec.appendChild(row);
+    if (c.plays) {
+      can = el('div', 'sub'); var link = btn('quiet', 'Can play'); link.style.width = 'auto'; link.style.display = 'inline-block';
+      link.addEventListener('click', function(){ state.active = i; openSide(c, 'play'); });
+      can.appendChild(link); sec.appendChild(can);
+    }
+    var pane = el('div', 'open-pane');
+    var sw = null;
+    if (c.plays) {
+      sw = el('div', 'seg wide'); sw.setAttribute('role', 'group'); sw.setAttribute('aria-label', c.name + ' side');
+      ['states', 'play'].forEach(function(side){
+        var b = btn(null, side === 'play' ? 'Play' : 'States');
+        b.addEventListener('click', function(){ openSide(c, side); });
+        sw.appendChild(b);
+      });
+      pane.appendChild(sw);
+    }
+    var statesPane = el('div'), allStates = null, thumbs = el('div', 'thumbs');
+    if (c.screens.length > 1) {
+      allStates = btn('row', 'All states');
+      allStates.addEventListener('click', function(){ openGrid(c); });
+      statesPane.appendChild(allStates);
+    }
+    // A design with one state and no play mode has nothing to choose between, so it gets no pictures.
+    if (c.screens.length > 1 || c.plays) {
+      c.tiles = c.screens.map(function(s){
+        var t = btn('th'), name = readable(s);
+        t.setAttribute('aria-label', name);
+        t.append(liveShot(c, s ? '?state=' + s : '', panelWatch), el('span', 'nm', name));
+        t.addEventListener('click', function(){ chooseState(c, s); });
+        thumbs.appendChild(t);
+        return {state: s, button: t};
+      });
+      statesPane.appendChild(thumbs);
+    } else c.tiles = [];
+    var playPane = el('div');
+    pane.append(statesPane, playPane); sec.appendChild(pane); plist.appendChild(sec);
+    c.sec = sec; c.row = row; c.can = can; c.pane = pane; c.sw = sw; c.statesPane = statesPane; c.allStates = allStates;
+    c.thumbs = thumbs; c.playPane = playPane;
+  });
+
+  function openDesign(i){ state.at = 'design'; state.active = i; layout(); save(); }
+  function openSide(c, side){
+    state.at = 'design'; state.active = c.index;
+    if (c.side !== side) {
+      c.grid = false;
+      show(c, side === 'play' ? '?state=play' : c.still);
+    }
+    layout(); save();
+  }
+  function openGrid(c){ state.at = 'design'; state.active = c.index; c.grid = true; remember(c); layout(); view.scrollTop = 0; }
+  // Choosing a state shows it large, reloaded so it starts clean.
+  function chooseState(c, s){ state.at = 'design'; state.active = c.index; c.grid = false; show(c, s ? '?state=' + s : ''); layout(); }
+
+  // The paths a design's play mode offers arrive from its page, each with its steps, drawn once here.
+  function buildPlay(c){
+    c.playPane.textContent = ''; c.play.rows = [];
+    c.play.paths.forEach(function(p){
+      var row = btn('row', p.name), list = el('ul', 'steps'), steps = [];
+      list.hidden = true;
+      row.addEventListener('click', function(){ send(c, 'start', p.id); });
+      p.steps.forEach(function(text, k){
+        var li = el('li'), b = btn('step'), icon = el('i'), words = el('span', null, text);
+        icon.setAttribute('aria-hidden', 'true'); b.append(icon, words);
+        b.addEventListener('click', function(){ send(c, 'jump', k + 1); });
+        li.appendChild(b); list.appendChild(li); steps.push({button: b, icon: icon});
+      });
+      c.playPane.append(row, list); c.play.rows.push({id: p.id, row: row, list: list, steps: steps});
+    });
+  }
+  function cleanStatus(s){
+    s = s && typeof s === 'object' ? s : {};
+    var total = Math.max(0, Math.floor(+s.total) || 0);
+    return {path: s.path == null ? null : String(s.path), total: total, step: Math.min(total, Math.max(0, Math.floor(+s.step) || 0)),
+      playing: !!s.playing, ended: !!s.ended, reduced: !!s.reduced};
+  }
+  function updatePlay(c){
+    var st = c.play.status;
+    c.play.rows.forEach(function(r){
+      var chosen = !!st && st.path === r.id;
+      flag(r.row, 'aria-current', chosen); r.list.hidden = !chosen;
+      if (!chosen) return;
+      r.steps.forEach(function(s, k){
+        var n = k + 1, done = st.ended || n < st.step, cur = !st.ended && n === st.step;
+        s.button.className = 'step' + (done ? ' done' : cur ? ' cur' : '');
+        if (cur) s.button.setAttribute('aria-current', 'step'); else s.button.removeAttribute('aria-current');
+        s.icon.textContent = done ? '✓' : cur ? (st.playing ? '▶' : '‖') : '○';
+      });
+    });
+  }
+  function pathOf(c){ var st = c.play.status; return st && st.path != null ? (c.play.paths || []).filter(function(p){ return p.id === st.path; })[0] : null; }
+
+  var again = document.getElementById('p-again'), toggler = document.getElementById('p-toggle'), next = document.getElementById('p-next');
+  var track = document.getElementById('p-track'), counter = document.getElementById('p-count'), reduced = document.getElementById('p-reduced');
+  function name(b, icon, words){ b.innerHTML = icon; b.setAttribute('aria-label', words); b.title = words; }
+  name(again, ICON.again, 'Start again'); name(next, ICON.next, 'Next step');
+  function live(){ var c = cards[state.active]; return c && c.side === 'play' && state.at === 'design' ? c : null; }
+  again.addEventListener('click', function(){ var c = live(); if (c) send(c, 'restart'); });
+  next.addEventListener('click', function(){ var c = live(); if (c) send(c, 'next'); });
+  toggler.addEventListener('click', function(){
+    var c = live(), st = c && c.play.status; if (!st) return;
+    send(c, st.ended ? 'restart' : st.playing ? 'pause' : 'resume');
+  });
+  reduced.addEventListener('change', function(){ var c = live(); if (c) send(c, 'reduced', reduced.checked); });
+  function updateBar(){
+    var c = live(), st = c && c.play.status, on = !!st && st.path != null;
+    var paused = on && !st.playing && !st.ended;
+    again.disabled = !on; next.disabled = !paused;
+    toggler.disabled = !on;
+    var words = st && st.ended ? 'Play again' : on && st.playing ? 'Pause' : 'Carry on';
+    name(toggler, on && st.playing && !st.ended ? ICON.pause : ICON.play, words);
+    reduced.checked = !!st && st.reduced;
+    var path = c && pathOf(c), total = on ? st.total : 0, made = track.getAttribute('data-for');
+    if (!on) {
+      if (made !== 'idle') { track.textContent = ''; track.appendChild(el('span', 'idle', 'Choose a path to start.')); track.setAttribute('data-for', 'idle'); }
+      counter.textContent = '';
+      return;
+    }
+    // The segments are rebuilt only for a new path, so one a keyboard user is on is not lost at each step.
+    var want = st.path + ':' + total;
+    if (made !== want) {
+      track.textContent = ''; track.setAttribute('data-for', want);
+      for (var k = 0; k < total; k++) (function(n){
+        var seg = btn('sg'), text = path && path.steps[n - 1];
+        seg.setAttribute('aria-label', 'Step ' + n + (text ? ': ' + text : ''));
+        seg.addEventListener('click', function(){ var target = live(); if (target) send(target, 'jump', n); });
+        track.appendChild(seg);
+      })(k + 1);
+    }
+    Array.prototype.forEach.call(track.children, function(seg, k){
+      var n = k + 1;
+      seg.className = 'sg' + (st.ended || n < st.step ? ' done' : n === st.step ? ' cur' : '');
+    });
+    counter.textContent = 'Step ' + st.step + ' of ' + total;
+  }
+
+  function size(){ return SIZES[state.width]; }
+  function round(z){ return Math.max(0.1, Math.min(1, Math.round(z * 1000) / 1000)); }
+  function floor(z){ return Math.max(0.1, Math.min(1, Math.floor(z * 1000) / 1000)); }
+  function viewName(){
+    if (state.at === 'board') return 'board';
+    var c = cards[state.active];
+    return c.side === 'play' ? 'play' : c.grid ? 'grid' : 'one';
+  }
+  function headHeight(){ return cards[0].top.offsetHeight; }
+  function narrow(){ return window.matchMedia('(max-width:1000px)').matches; }
+  // Big enough to read rather than small enough to fit: on the board one whole screen fills the height of
+  // the view and the row runs off to the side to scroll to.
+  function startZoom(){
+    var s = size(), tall = (view.clientHeight - 2 * PAD - headHeight()) / s[1];
+    return round(Math.max(0.25, Math.min(tall, state.width === 'desktop' ? 0.6 : 1)));
+  }
+  // The grid starts with a few frames to a row: 4 on a wide screen, fewer where there is less room, more on phone width.
+  function gridStart(){
+    var cols = state.width === 'desktop' ? (narrow() ? 3 : 4) : (narrow() ? 5 : 7);
+    return floor(((view.clientWidth - 2 * PAD - (cols - 1) * GAP) / cols - 2) / size()[0]);   // 2: each frame's border
+  }
+  function gridFit(n){
+    var s = size(), vw = view.clientWidth, vh = view.clientHeight;
+    for (var z = 1; z > 0.1; z -= 0.01) {
+      var w = Math.round(s[0] * z) + 2, h = Math.round(s[1] * z) + CAPTION + 2;
+      var cols = Math.max(1, Math.floor((vw - 2 * PAD + GAP) / (w + GAP))), rows = Math.ceil(n / cols);
+      if (rows * h + (rows - 1) * GAP <= vh - 2 * PAD) return floor(z);
+    }
+    return 0.1;
+  }
+  // Each view and width keeps its own zoom, so flipping between them returns to how it was.
+  function zoomKey(){ return (viewName() === 'grid' ? 'grid-' : 'canvas-') + state.width; }
+  function zoom(){ var k = zoomKey(); return state.zoom[k] || (state.zoom[k] = viewName() === 'grid' ? gridStart() : startZoom()); }
+  function gap(){ return Math.max(48, Math.round(size()[0] * 0.06)); }
+  function lineUp(p){
+    var s = size();
+    cards.forEach(function(c, i){ p[c.id] = [i * (s[0] + gap()), 0]; });
+  }
+  // A design the board has not seen before joins the right end of the row; the others stay put.
+  function places(){
+    var p = state.places[state.width] || (state.places[state.width] = {}), s = size();
+    var x = cards.reduce(function(end, c){ return p[c.id] ? Math.max(end, p[c.id][0] + s[0] + gap()) : end; }, 0);
+    cards.forEach(function(c){ if (!p[c.id]) { p[c.id] = [x, 0]; x += s[0] + gap(); } });
+    return p;
+  }
+  // One design shown large: as big as fits the board's width, and its height less the player's room when it plays.
+  function soloZoom(bar){
+    var s = size(), room = bar ? pbar.offsetHeight + PAD : 0;
+    return floor(Math.min((view.clientWidth - 2 * PAD - 2) / s[0], (view.clientHeight - 2 * PAD - 2 - room) / s[1]));
+  }
+  var soloZ = 1;
+  function position(c, i){
+    var s = size(), v = viewName(), solo = v === 'one' || v === 'play', z, left, top;
+    c.card.classList.toggle('away', solo && i !== state.active);
+    c.card.classList.toggle('solo', solo);
+    if (solo) { z = soloZ; left = PAD; top = PAD; }
+    else { z = zoom(); var at = places()[c.id]; left = PAD + at[0] * z; top = PAD + at[1] * z; }
+    var w = Math.round(s[0] * z);
+    c.card.style.left = Math.round(left) + 'px';
+    c.card.style.top = Math.round(top) + 'px';
+    c.card.style.width = w + 'px';
+    c.frame.style.width = w + 'px'; c.frame.style.height = Math.round(s[1] * z) + 'px';
+    c.iframe.style.width = s[0] + 'px'; c.iframe.style.height = s[1] + 'px';
+    c.iframe.style.transform = 'scale(' + z + ')';
+  }
+  function grow(solo){
+    var w = 0, h = 0;
+    cards.forEach(function(c){
+      if (c.card.classList.contains('away')) return;
+      w = Math.max(w, c.card.offsetLeft + c.card.offsetWidth); h = Math.max(h, c.card.offsetTop + c.card.offsetHeight);
+    });
+    board.style.width = solo ? '' : (w + PAD) + 'px'; board.style.height = solo ? '' : (h + PAD) + 'px';
+  }
+  // Centred under the frame and no wider than it, at most 720; at phone width the frame is too narrow for one
+  // row, so the bar is wider and kept inside the board.
+  function placeBar(z){
+    var fw = Math.round(size()[0] * z) + 2, vw = view.clientWidth;
+    var bw = Math.min(vw - 2 * PAD, Math.max(state.width === 'phone' ? 560 : 480, Math.min(720, fw)));
+    pbar.style.width = bw + 'px';
+    pbar.style.left = Math.max(PAD + bw / 2, Math.min(vw - PAD - bw / 2, PAD + fw / 2)) + 'px';
+  }
+
+  function part(text, bold){ var s = el(bold ? 'b' : 'span', null, text); crumb.appendChild(s); return s; }
+  function arrow(){ crumb.appendChild(el('span', 'sep', ' › ')); }
+  function head(v, c){
+    crumb.textContent = '';
+    if (v === 'board') { part('All designs', true); return; }
+    part(c.letter + ' · ' + c.name, true); arrow();
+    if (v === 'one') part(readable(stateOf(c.search)));
+    else if (v === 'grid') part('All states');
+    else {
+      part('Play');
+      var p = pathOf(c); if (p) { arrow(); part(p.name); }
+    }
+  }
+
+  function updatePanel(){
+    var hide = hideOthers(), v = viewName();
+    toggle.hidden = pickedIndex < 0; toggle.textContent = hide ? 'Show other designs' : 'Hide other designs';
+    allRow.hidden = hide; flag(allRow, 'aria-current', v === 'board');
+    var phone = state.width === 'phone';
+    cards.forEach(function(c, i){
+      var open = state.at === 'design' && state.active === i;
+      c.sec.hidden = hide && i !== pickedIndex;
+      c.row.className = 'row dsg' + (open ? ' on' : '');
+      if (c.can) c.can.hidden = open;
+      c.pane.hidden = !open;
+      if (c.sw) Array.prototype.forEach.call(c.sw.children, function(b, k){ b.setAttribute('aria-pressed', (k === 0) === (c.side === 'states')); });
+      c.statesPane.hidden = c.side !== 'states'; c.playPane.hidden = c.side !== 'play';
+      c.thumbs.classList.toggle('p', phone);
+      if (c.allStates) flag(c.allStates, 'aria-current', c.grid);
+      c.tiles.forEach(function(t){ flag(t.button, 'aria-current', open && !c.grid && c.side === 'states' && stateOf(c.search) === t.state); });
+      updatePlay(c);
+    });
+  }
+  // Keep the chosen picture or the current step in view, scrolled to the top edge of a row, never part way through one.
+  var revealed = null;
+  function reveal(){
+    // Only what is showing: the panes of a design that is not open keep their marks, but have no place to scroll to.
+    var cur = Array.prototype.filter.call(plist.querySelectorAll('.step.cur, .th[aria-current=true]'), function(e){ return e.offsetParent; })[0];
+    if (cur === revealed) return;
+    revealed = cur; if (!cur) return;
+    var top = cur.offsetTop, bottom = top + cur.offsetHeight;
+    if (top >= plist.scrollTop && bottom + 8 <= plist.scrollTop + plist.clientHeight) return;
+    var need = bottom + 90 - plist.clientHeight;   // leave the next few rows in view too
+    var edge = Array.prototype.filter.call(plist.querySelectorAll('.quiet, .row, .seg.wide, .step, .th'), function(e){ return e.offsetParent && e.offsetTop >= need; })[0];
+    plist.scrollTop = need > 40 && edge ? edge.offsetTop - 4 : 0;
+  }
+
+  function showGrid(c){
+    if (!c.tilesEl) {
+      c.tilesEl = el('div', 'tiles');
+      c.screens.forEach(function(s){
+        var t = btn('tile'), label = readable(s);
+        t.setAttribute('aria-label', label);
+        t.append(el('span', 'cap', label), liveShot(c, s ? '?state=' + s : '', gridWatch));
+        t.addEventListener('click', function(){ chooseState(c, s); });
+        c.tilesEl.appendChild(t);
+      });
+      grid.appendChild(c.tilesEl);
+    }
+    cards.forEach(function(o){ if (o.tilesEl) o.tilesEl.hidden = o !== c; });
+    var s = size(), z = zoom(), w = Math.round(s[0] * z), h = Math.round(s[1] * z);
+    Array.prototype.forEach.call(c.tilesEl.children, function(t){
+      t.style.width = (w + 2) + 'px';
+      var box = t.querySelector('.shot'); box.style.width = (w + 2) + 'px'; box.style.height = (h + 2) + 'px';
+    });
+  }
+
+  function layout(){
+    if (hideOthers() && state.at === 'board') { state.at = 'design'; state.active = pickedIndex; }
+    var v = viewName(), c = cards[state.active], solo = v === 'one' || v === 'play';
+    app.setAttribute('data-view', v);
+    var bar = v === 'play' && !c.play.missing;
+    pbar.hidden = !bar;
+    // The direction line takes height from the board, so it is set before the frame is sized to what is left.
+    mdir.hidden = !(v === 'one' && c.direction); mdir.textContent = c.direction;
+    if (bar) { updateBar(); }
+    if (solo) { soloZ = soloZoom(bar); if (bar) placeBar(soloZ); }
+    if (v === 'grid') showGrid(c); else { cards.forEach(position); grow(solo); }
+    if (!solo) cards.forEach(function(o){ o.card.classList.remove('lifted'); });
+    head(v, c);
+    document.getElementById('zoomseg').hidden = !(v === 'board' || v === 'grid');
+    document.getElementById('arrange').hidden = !(v === 'board' || v === 'grid');
+    document.getElementById('line').hidden = v !== 'board';
+    mopen.hidden = !solo;
+    if (v === 'board' || v === 'grid') document.getElementById('pct').textContent = Math.round(zoom() * 100) + '%';
+    document.querySelectorAll('[data-width]').forEach(function(b){ b.setAttribute('aria-pressed', b.dataset.width === state.width); });
+    updatePanel();
+    shots.forEach(scaleShot);
+    reveal();
+  }
+  function lift(c){ cards.forEach(function(o){ o.card.classList.toggle('lifted', o === c); }); c.card.style.zIndex = ++front; }
+
+  // Zoom about a point in the view (the pointer, or the middle) so what is under it stays put.
+  function setZoom(z, cx, cy){
+    var old = zoom(); z = round(z); if (z === old) return;
+    if (viewName() === 'grid') {
+      var at = view.scrollTop / Math.max(1, view.scrollHeight);
+      state.zoom[zoomKey()] = z; layout(); view.scrollTop = at * view.scrollHeight; save();
+      return;
+    }
+    if (cx == null) { cx = view.clientWidth / 2; cy = view.clientHeight / 2; }
+    var wx = (view.scrollLeft + cx - PAD) / old, wy = (view.scrollTop + cy - PAD) / old;
+    state.zoom[zoomKey()] = z; layout();
+    view.scrollLeft = wx * z + PAD - cx; view.scrollTop = wy * z + PAD - cy;
+    save();
+  }
+  function step(dir){
+    var z = zoom();
+    var next = dir > 0 ? STEPS.filter(function(s){ return s > z + 0.005; })[0] : STEPS.filter(function(s){ return s < z - 0.005; }).pop();
+    if (next) setZoom(next);
+  }
+  function fitAll(){
+    if (viewName() === 'grid') {
+      state.zoom[zoomKey()] = gridFit(cards[state.active].screens.length); layout(); view.scrollTop = 0; save();
+      return;
+    }
+    var s = size(), p = places(), x0 = Infinity, y0 = Infinity, x1 = 0, y1 = 0;
+    cards.forEach(function(c){ var at = p[c.id]; x0 = Math.min(x0, at[0]); y0 = Math.min(y0, at[1]); x1 = Math.max(x1, at[0] + s[0]); y1 = Math.max(y1, at[1] + s[1]); });
+    var z = Math.min((view.clientWidth - 2 * PAD) / (x1 - x0), (view.clientHeight - 2 * PAD - headHeight()) / (y1 - y0));
+    state.zoom[zoomKey()] = round(z); layout();
+    view.scrollLeft = x0 * zoom(); view.scrollTop = y0 * zoom();
+    save();
+  }
+  function jump(i){
+    var c = cards[i]; if (!c) return;
+    view.scrollTo({left: c.card.offsetLeft - PAD, top: c.card.offsetTop - PAD, behavior: 'smooth'});
+    lift(c);
+  }
+
+  function drag(c, e){
+    if (viewName() !== 'board' || e.button !== 0 || e.target.closest('select, button, a, input, label')) return;
+    e.preventDefault(); e.stopPropagation();
+    var z = zoom(), at = places()[c.id].slice(), x0 = e.clientX + view.scrollLeft, y0 = e.clientY + view.scrollTop;
+    var handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    document.body.classList.add('dragging'); lift(c);
+    function move(ev){
+      // Near an edge of the view, scroll on, so a design can be carried past what is showing.
+      var r = view.getBoundingClientRect(), edge = 36;
+      if (ev.clientX > r.right - edge) view.scrollLeft += 16; else if (ev.clientX < r.left + edge) view.scrollLeft -= 16;
+      if (ev.clientY > r.bottom - edge) view.scrollTop += 16; else if (ev.clientY < r.top + edge) view.scrollTop -= 16;
+      places()[c.id] = [Math.max(0, at[0] + (ev.clientX + view.scrollLeft - x0) / z), Math.max(0, at[1] + (ev.clientY + view.scrollTop - y0) / z)];
+      position(c, c.index); grow(false);
+    }
+    function up(){
+      handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', up); handle.removeEventListener('pointercancel', up);
+      document.body.classList.remove('dragging'); save();
+    }
+    handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', up); handle.addEventListener('pointercancel', up);
+  }
+  view.addEventListener('pointerdown', function(e){
+    if (viewName() !== 'board' || e.button !== 0 || e.target.closest('.card')) return;
+    if (e.target === view && (e.offsetX >= view.clientWidth || e.offsetY >= view.clientHeight)) return; // a scrollbar
+    e.preventDefault();
+    var x0 = e.clientX, y0 = e.clientY, l0 = view.scrollLeft, t0 = view.scrollTop;
+    view.setPointerCapture(e.pointerId); document.body.classList.add('panning');
+    function move(ev){ view.scrollLeft = l0 - (ev.clientX - x0); view.scrollTop = t0 - (ev.clientY - y0); }
+    function up(){
+      view.removeEventListener('pointermove', move); view.removeEventListener('pointerup', up); view.removeEventListener('pointercancel', up);
+      document.body.classList.remove('panning');
+    }
+    view.addEventListener('pointermove', move); view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
+  });
+  view.addEventListener('wheel', function(e){
+    var v = viewName();
+    if ((!e.ctrlKey && !e.metaKey) || (v !== 'board' && v !== 'grid')) return;
+    e.preventDefault();
+    var r = view.getBoundingClientRect();
+    setZoom(zoom() * Math.exp(-e.deltaY * 0.002), e.clientX - r.left, e.clientY - r.top);
+  }, {passive: false});
+
+  document.querySelectorAll('[data-width]').forEach(function(b){ b.addEventListener('click', function(){
+    state.width = b.dataset.width; layout(); view.scrollLeft = 0; view.scrollTop = 0; save();
+  }); });
+  mopen.addEventListener('click', function(e){ openAlone(e, cards[state.active], mopen); });
+  document.getElementById('in').addEventListener('click', function(){ step(1); });
+  document.getElementById('out').addEventListener('click', function(){ step(-1); });
+  document.getElementById('fit').addEventListener('click', fitAll);
+  document.getElementById('line').addEventListener('click', function(){ lineUp(places()); layout(); view.scrollLeft = 0; view.scrollTop = 0; save(); });
+  addEventListener('keydown', function(e){
+    if (e.ctrlKey || e.metaKey || e.altKey || (e.target.closest && e.target.closest('select, input, textarea'))) return;
+    var v = viewName(), n = parseInt(e.key, 10);
+    if (v === 'board' && n >= 1 && n <= cards.length) jump(n - 1);
+    else if ((v === 'board' || v === 'grid') && (e.key === '+' || e.key === '=')) step(1);
+    else if ((v === 'board' || v === 'grid') && e.key === '-') step(-1);
+  });
+  addEventListener('message', function(e){
+    var d = e.data; if (!d || typeof d.search !== 'string') return;
+    cards.forEach(function(c){
+      if (c.iframe.contentWindow !== e.source) return;
+      if (d.craftNav === c.id) { c.grid = false; show(c, d.search); layout(); }
+      // The page recorded a state in its own address. A playing page keeps its place on the play side.
+      else if (d.craftAt === c.id) { if (!isPlay(d.search) && c.side === 'states') { c.search = d.search; c.still = d.search; remember(c); layout(); } }
+      else if (d.craftPlay === c.id && d.search === c.search && Array.isArray(d.paths)) {
+        c.play.paths = d.paths.map(function(p){ return {id: String(p.id), name: String(p.name), steps: Array.isArray(p.steps) ? p.steps.map(String) : []}; });
+        buildPlay(c); layout();
+      }
+      else if (d.craftPlayStatus === c.id && d.search === c.search) { c.play.status = cleanStatus(d.status); layout(); }
+      else if (d.craftPlayMissing === c.id && d.search === c.search) {
+        c.play.missing = true; c.note.textContent = NEEDS; c.note.hidden = false; layout();
+      }
+      else if (d.craftUnread === c.id && d.search === c.search) {
+        var want = stateOf(d.search);
+        c.note.textContent = 'This design does not switch screens when asked to, so it shows its first screen' +
+          (want ? ', not “' + want + '”.' : '.');
+        c.note.hidden = false;
+      }
+    });
+  });
+
+  // Opened on its own, the canvas fills the window; shown inside a chat, it keeps a fixed height.
+  function fill(){ if (standalone) app.style.height = Math.max(360, innerHeight - 32) + 'px'; }
+  addEventListener('resize', function(){ fill(); layout(); });
+  fill();
+  layout();
+  save();
+
+  // Opened from its folder, from disk or served, the canvas reloads itself when craft rebuilds it. A page
+  // cannot read its own file, but it can load a script, so craft writes a one-line version file beside the
+  // page on every build and the page reloads when that version changes. The same load tells the canvas it
+  // sits beside its files, so Open can show each design's own file. Shown inside a chat or a viewer that
+  // serves the page alone, there is no such file: the canvas stays put, and Open uses the canvas's copy.
+  if (data.versionFile) {
+    var check = function(){
+      var s = document.createElement('script');
+      s.src = encodeURIComponent(data.versionFile) + '?t=' + Date.now();
+      s.onload = function(){
+        s.remove();
+        document.body.classList.add('beside');
+        if (window.__craftVersion && window.__craftVersion !== data.version) { clearInterval(watch); save(); location.reload(); }
+      };
+      s.onerror = function(){ s.remove(); clearInterval(watch); };
+      document.head.appendChild(s);
+    };
+    var watch = setInterval(check, 1000);
+    check();
+  }
+})();
+</script>
+</body>
+</html>

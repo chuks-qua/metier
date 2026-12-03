@@ -1,0 +1,5 @@
+interface:
+  display_name: "Craft"
+  short_description: "Design product UI the way a designer does"
+policy:
+  allow_implicit_invocation: false
