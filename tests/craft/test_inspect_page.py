@@ -15,7 +15,7 @@ from pathlib import Path
 from PIL import Image
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "skills" / "craft" / "scripts" / "inspect_page.py"
 
 
