@@ -1,0 +1,190 @@
+"""Check skills, repository links, plugin versions and public text."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+from pathlib import Path
+from urllib.parse import unquote
+
+
+EMAIL = re.compile(r"[\w.!#$%&'*+/=?^`{|}~-]+@[\w-]+(?:\.[\w-]+)+")
+DRIVE_PATH = re.compile(r"\b[A-Za-z]:[/\\][A-Za-z0-9]")
+HOME_PATH = re.compile(r"/(?:Users|home)/[^\s/]+")
+MARKDOWN_LINK = re.compile(r"!?\[[^\]\n]*\]\(\s*(<[^>]+>|[^\s)]+)(?:\s+[^)]*)?\)")
+LINK_DEFINITION = re.compile(r"^ {0,3}\[[^\]]+\]:\s*(<[^>]+>|\S+)", re.MULTILINE)
+
+
+def frontmatter(text):
+    lines = text.splitlines()
+    if not lines or lines[0] != "---":
+        return {}
+    try:
+        end = lines.index("---", 1)
+    except ValueError:
+        return {}
+    fields = {}
+    for index, line in enumerate(lines[1:end], 1):
+        match = re.match(r"^(name|description):\s*(.*)$", line)
+        if not match:
+            continue
+        key, value = match.groups()
+        if value in {"|", ">", "|-", ">-", "|+", ">+"}:
+            following = []
+            for continuation in lines[index + 1:end]:
+                if continuation and not continuation[0].isspace():
+                    break
+                following.append(continuation.strip())
+            value = " ".join(following)
+        elif value.startswith('"'):
+            try:
+                value = json.loads(value)
+            except ValueError:
+                value = ""
+        elif value.startswith("'") and value.endswith("'"):
+            value = value[1:-1].replace("''", "'")
+        else:
+            value = re.split(r"\s+#", value, maxsplit=1)[0]
+            if value in {"null", "~"}:
+                value = ""
+        fields[key] = value
+    return fields
+
+
+def verify(root):
+    failures = []
+
+    def fail(path, line, reason):
+        failures.append((str(path), line, reason))
+
+    def result(label, start, note=""):
+        status = "FAIL" if len(failures) > start else "PASS"
+        print(f"{status} {label}{note}")
+
+    tracked = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z", "--cached", "--", "."],
+        capture_output=True, check=False,
+    )
+    if tracked.returncode:
+        print("FAIL Tracked files")
+        print(".:1: git ls-files failed")
+        return 1
+    paths = [Path(name) for name in tracked.stdout.decode("utf-8").split("\0") if name]
+    texts = {}
+    for path in paths:
+        target = root / path
+        if not target.resolve().is_relative_to(root):
+            fail(path, 1, "tracked path leaves the root")
+            continue
+        try:
+            texts[path] = target.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        except OSError:
+            fail(path, 1, "cannot read tracked file")
+
+    start = len(failures)
+    skills = root / "skills"
+    if not skills.is_dir():
+        fail("skills", 1, "missing skills folder")
+    else:
+        for folder in sorted(skills.iterdir()):
+            if not folder.is_dir():
+                continue
+            skill = folder / "SKILL.md"
+            path = skill.relative_to(root)
+            try:
+                fields = frontmatter(skill.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError):
+                fail(path, 1, "missing or unreadable SKILL.md")
+                continue
+            if fields.get("name") != folder.name:
+                fail(path, 1, "frontmatter name must equal the folder name")
+            description = fields.get("description")
+            if not isinstance(description, str) or not description.strip():
+                fail(path, 1, "frontmatter description must be non-empty")
+    result("Skills", start)
+
+    start = len(failures)
+    try:
+        entry = (root / "CLAUDE.md").read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        entry = ""
+    if entry not in {"@AGENTS.md", "@AGENTS.md\n"}:
+        fail("CLAUDE.md", 1, "must hold exactly @AGENTS.md")
+    result("Claude entry", start)
+
+    start = len(failures)
+    for path, text in texts.items():
+        if path.suffix.lower() != ".md":
+            continue
+        # Code examples are not Markdown links.
+        visible = re.sub(r"(```|~~~)[^\n]*\n[\s\S]*?\1", lambda m: "\n" * m[0].count("\n"), text)
+        visible = re.sub(r"`[^`\n]+`", lambda m: " " * len(m[0]), visible)
+        matches = list(MARKDOWN_LINK.finditer(visible)) + list(LINK_DEFINITION.finditer(visible))
+        for match in matches:
+            link = match[1].strip("<>")
+            if link.lower().startswith(("http:", "https:", "mailto:", "#")):
+                continue
+            link = unquote(link.split("#", 1)[0])
+            target = (root / path.parent / link).resolve()
+            line = visible.count("\n", 0, match.start()) + 1
+            if not target.is_relative_to(root):
+                fail(path, line, "link leaves the root")
+            elif not target.exists():
+                fail(path, line, "link target does not exist")
+    result("Links", start)
+
+    start = len(failures)
+    note = ""
+    try:
+        manifest = json.loads((root / ".release-please-manifest.json").read_text(encoding="utf-8"))
+        if "." not in manifest:
+            note = " (skipped: manifest has no . key)"
+        else:
+            plugin = json.loads((root / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
+            if plugin.get("version") != manifest["."]:
+                fail(".claude-plugin/plugin.json", 1, "version differs from the manifest")
+    except (OSError, ValueError, TypeError, AttributeError):
+        fail(".release-please-manifest.json", 1, "cannot compare release and plugin versions")
+    result("Plugin version", start, note)
+
+    start = len(failures)
+    private_file = root / ".private-words"
+    private_words = []
+    if private_file.exists():
+        private_words = [
+            re.compile(r"(?<!\w)" + re.escape(word.strip()) + r"(?!\w)", re.IGNORECASE)
+            for word in private_file.read_text(encoding="utf-8").splitlines()
+            if word.strip() and not word.strip().startswith("#")
+        ]
+    for path, text in texts.items():
+        for line, content in enumerate(text.splitlines(), 1):
+            for match in EMAIL.finditer(content):
+                address = match[0].lower()
+                domain = address.rsplit("@", 1)[1]
+                if domain not in {"users.noreply.github.com", "example.com", "example.org"}:
+                    fail(path, line, "contains an email address")
+            if DRIVE_PATH.search(content):
+                fail(path, line, "contains a Windows drive path")
+            if HOME_PATH.search(content):
+                fail(path, line, "contains a home folder path")
+            if any(pattern.search(content) for pattern in private_words):
+                fail(path, line, "matches a private word")
+    result("Privacy", start)
+
+    for path, line, reason in failures:
+        print(f"{path}:{line}: {reason}")
+    if failures:
+        return 1
+    print("All checks passed")
+    return 0
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
+    args = parser.parse_args()
+    raise SystemExit(verify(args.root.resolve()))
