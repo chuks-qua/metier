@@ -5,7 +5,7 @@
     {
       "name": "metier",
       "source": "./",
-      "description": "My stack of agent skills for Claude Code and Codex, starting with craft for designing product UI."
+      "description": "Agent skills that replace generic AI output with work you can pick up and use. Starts with craft, which puts finished UI designs on one canvas to compare and prototype before Figma or code."
     }
   ]
 }
