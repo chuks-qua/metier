@@ -36,6 +36,11 @@ python -m pip install playwright
 python -m playwright install chromium
 ```
 
+craft opens web pages in Chromium with its security sandbox on. Ubuntu 23.10
+and later block that sandbox by default. If craft reports "No usable sandbox",
+follow [Chromium's guide to this Ubuntu rule](https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md)
+rather than turning the sandbox off.
+
 ## Make them yours
 
 craft names the models it was tuned with: Claude Sonnet builders, and GPT-6.1
