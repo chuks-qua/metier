@@ -17,8 +17,9 @@ The verifier must end with `All checks passed`. Every test must pass.
 2. Set frontmatter `name` to the folder name. Write a `description` that says when to use the skill.
 3. Keep reference material in files beside `SKILL.md`, reached by relative links.
 4. For a skill only the user starts, set `disable-model-invocation: true`. For Codex, add `agents/openai.yaml` with `policy: allow_implicit_invocation: false`, using a nested YAML mapping as craft does.
-5. Add a row to the skills table in [README.md](README.md).
-6. Test it on an unseen brief with a fresh agent, as step 5 of [making a skill](docs/making-a-skill.md) says.
+5. Put tests for the skill's scripts in `tests/<name>/`, with an empty `__init__.py` so `unittest` finds them. Tests for the whole repository stay in `tests/`.
+6. Add a row to the skills table in [README.md](README.md).
+7. Test it on an unseen brief with a fresh agent, as step 5 of [making a skill](docs/making-a-skill.md) says.
 
 ## Commits and pull request titles
 

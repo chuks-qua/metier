@@ -2,7 +2,9 @@
 
 metier holds skills that do a person's job the way a skilled person does it.
 
-Each skill has a self-contained folder under `skills/`. Tests live in `tests/`.
+Each skill has a self-contained folder under `skills/`. A skill's tests live in
+`tests/<skill>/`, beside an empty `__init__.py`; tests for the whole repository
+stay in `tests/` itself.
 `scripts/verify.py` checks the repository. Guides live in `docs/`.
 
 Before every commit, run both checks from the repository root:

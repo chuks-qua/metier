@@ -111,6 +111,21 @@ def verify(root):
                 fail(path, 1, "frontmatter description must be non-empty")
     result("Skills", start)
 
+    # tests/<skill>/ holds one skill's tests; tests for the whole repository sit in tests/ itself.
+    start = len(failures)
+    tests = root / "tests"
+    if tests.is_dir():
+        for folder in sorted(tests.iterdir()):
+            if not folder.is_dir() or folder.name == "__pycache__":
+                continue
+            path = folder.relative_to(root)
+            if not (skills / folder.name).is_dir():
+                fail(path, 1, "test folder must be named after a skill in skills/")
+            # Without __init__.py, unittest discovery skips the folder without a word.
+            if not (folder / "__init__.py").is_file():
+                fail(path, 1, "test folder needs an __init__.py so unittest finds it")
+    result("Test folders", start)
+
     start = len(failures)
     try:
         entry = (root / "CLAUDE.md").read_text(encoding="utf-8")

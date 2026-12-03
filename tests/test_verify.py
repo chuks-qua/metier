@@ -17,6 +17,8 @@ class VerifyTests(unittest.TestCase):
             "AGENTS.md": "# Guide\n",
             ".release-please-manifest.json": "{}\n",
             ".claude-plugin/plugin.json": json.dumps({"version": "0.1.0"}),
+            "tests/sample/__init__.py": "",
+            "tests/test_repository.py": "",
         }
         for name, content in files.items():
             path = root / name
@@ -39,6 +41,19 @@ class VerifyTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertTrue(result.stdout.endswith("All checks passed\n"), result.stdout)
             self.assertIn("PASS Plugin version (skipped: manifest has no . key)", result.stdout)
+
+    def test_test_folder_must_name_a_skill_and_be_found_by_unittest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.make_repository(root)
+            (root / "tests" / "orphan").mkdir()
+            (root / "tests" / "orphan" / "test_orphan.py").write_text("", encoding="utf-8")
+            result = self.run_verifier(root)
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 1, output)
+            self.assertIn("FAIL Test folders", output)
+            self.assertIn("orphan:1: test folder must be named after a skill in skills/", output)
+            self.assertIn("orphan:1: test folder needs an __init__.py so unittest finds it", output)
 
     def test_private_content_fails_without_printing_private_word(self):
         with tempfile.TemporaryDirectory() as directory:
