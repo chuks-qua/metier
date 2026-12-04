@@ -200,7 +200,7 @@ def file_path(url):
     return path.resolve()
 
 
-def watch_requests(context, root, allowed_origin, blocked):
+def watch_requests(context, root, allowed_origin, blocked, missing):
     network_urls = {}
 
     def check_network(url):
@@ -214,12 +214,16 @@ def watch_requests(context, root, allowed_origin, blocked):
         if urlsplit(request.url).scheme in {"https", "wss"}:
             network_urls.setdefault(origin(request.url)[1:], set()).add(request.url)
 
-    def record_unsafe_port(request):
+    def record_failure(request):
         # Chromium can reject a port before dispatching it to the route or proxy.
         if request.failure == "net::ERR_UNSAFE_PORT":
             reason = check_network(request.url)
             if reason:
                 blocked.append({"url": request.url, "reason": reason})
+        # A page copied to a new folder keeps loading, but anything it names by a path that no
+        # longer resolves silently drops out of the picture. Report it so the copy can be fixed.
+        elif request.failure == "net::ERR_FILE_NOT_FOUND" and urlsplit(request.url).scheme == "file":
+            missing.append(request.url)
 
     def check_file(url):
         if urlsplit(url).scheme != "file":
@@ -259,7 +263,7 @@ def watch_requests(context, root, allowed_origin, blocked):
             route.connect_to_server()
 
     context.on("request", record_network_url)
-    context.on("requestfailed", record_unsafe_port)
+    context.on("requestfailed", record_failure)
     context.on("response", record_file_redirect)
     context.route(re.compile(r"^(file|https?)://"), route_request)
     context.route_web_socket("**/*", route_websocket)
@@ -1016,6 +1020,7 @@ def shot(page, url, state, args, output):
 
 def capture(browser, args, urls, root, allowed_origin, tokens, output, denials):
     blocked = []
+    missing = []
     first_denial = len(denials)
     context = browser.new_context(
         viewport={"width": args.width, "height": 900},
@@ -1024,7 +1029,7 @@ def capture(browser, args, urls, root, allowed_origin, tokens, output, denials):
         service_workers="block",
     )
     try:
-        network_urls = watch_requests(context, root, allowed_origin, blocked)
+        network_urls = watch_requests(context, root, allowed_origin, blocked, missing)
         page = context.new_page()
         if args.command == "shot":
             paths = []
@@ -1058,12 +1063,17 @@ def capture(browser, args, urls, root, allowed_origin, tokens, output, denials):
         for blocked_url in sorted(urls or {url}):
             blocked.append({"url": blocked_url, "reason": reason})
     data["blocked_requests"] = blocked
+    missing = sorted(set(missing))
+    data["missing_files"] = missing
     report = output / f"{args.command}.json"
     report.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(summary)
     print(f"Blocked requests: {len(blocked)}")
     for request in blocked:
         print(f"  {request['url']} — {request['reason']}")
+    print(f"Missing files: {len(missing)}")
+    for url in missing:
+        print(f"  {url}")
     for path in [report, *paths]:
         print(path)
     return 1 if "error" in data else 0

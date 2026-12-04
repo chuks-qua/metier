@@ -358,6 +358,26 @@ class InspectPageTests(unittest.TestCase):
         self.assertIn("not a public address", blocked[loopback])
         self.assertIn("Blocked requests: 2", result.stdout)
 
+    def test_shot_reports_local_files_the_page_names_but_cannot_find(self) -> None:
+        (self.site / "here.css").write_text("body { background: white; }", encoding="utf-8")
+        (self.directory / "outside.css").write_text("body { color: black; }", encoding="utf-8")
+        page = self.fixture(
+            '<link rel="stylesheet" href="here.css"><link rel="stylesheet" href="styles/gone.css">'
+            '<link rel="stylesheet" href="../outside.css"><img src="gone.png"><p>Visible text</p>'
+        )
+
+        result = self.inspect("shot", page, "--widths", "320")
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        report = self.report("shot")
+        site = self.site.resolve()  # The long form of the path, as the browser reports it.
+        gone = [(site / "styles" / "gone.css").as_uri(), (site / "gone.png").as_uri()]
+        # Files that load, and files the root blocks, are not missing.
+        self.assertEqual(report["missing_files"], sorted(gone))
+        self.assertEqual([entry["url"] for entry in report["blocked_requests"]],
+                         [(self.directory / "outside.css").resolve().as_uri()])
+        self.assertIn("Missing files: 2", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
