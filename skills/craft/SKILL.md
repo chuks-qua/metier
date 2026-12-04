@@ -1,6 +1,6 @@
 ---
 name: craft
-description: Design product UI the way a designer does, from job and sketches to an intentional, critiqued final design. Type /craft with the screen, flow, or change to design; add --low-fi to settle the layout in grey drafts first, and --to-hi-fi to turn a confirmed grey draft into finished designs; --play makes a picked design play its flow with transitions.
+description: Design product UI the way a designer does, from job and sketches to an intentional, critiqued final design. Type /craft with the screen, flow, or change to design; add --low-fi to settle the layout in grey drafts first, and --to-hi-fi to turn a confirmed grey draft into finished designs; --play makes a picked design play its flow with transitions; --handoff readies a picked design for someone else to build.
 disable-model-invocation: true
 ---
 
@@ -61,6 +61,8 @@ Read the request and codebase. In one line, give your path and reason so the use
 When the user asks for low-fi (`--low-fi`), open [low-fi](references/low-fi.md) at the start. On the Full or Medium path it settles the layout first in grey drafts with real words, reworked over rounds with the user, then turns the confirmed draft into finished designs. When the user asks to take a confirmed low-fi layout to hi-fi (`--to-hi-fi`, or words such as "make it hi-fi"), open low-fi and start at its To hi-fi section.
 
 Add a play mode only when the user asks for one, with `--play` or words such as "prototype the transitions": open [play](references/play.md). It makes the picked design play its flow live, with its transitions, hands-free or clicked through.
+
+When the user asks for the design to be handed to someone else to build, with `--handoff` or words such as "write it up for the developers", open [handoff](references/handoff.md). It finishes the design in the prototype instead of the app's code and packages it in `docs/prototypes/<slug>/` with a brief for the builder.
 
 Critics are paused while the habits are being tuned so the designer's own work can be seen. Only the job critic's click-through after the build runs. On the no-stops path, when the user says "no stops" or you run as a subagent with no user to ask, the designer chooses at Pick and gives its reason. Record what you would have shown the user in `direction.md` and open the handoff with that choice so the user can overrule it. Say in the handoff that no critic has reviewed the look. Open [critique-stages](references/critique-stages.md) only when the user brings the other critics back.
 

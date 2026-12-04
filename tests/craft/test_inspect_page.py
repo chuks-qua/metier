@@ -358,6 +358,97 @@ class InspectPageTests(unittest.TestCase):
         self.assertIn("not a public address", blocked[loopback])
         self.assertIn("Blocked requests: 2", result.stdout)
 
+    def test_shot_reports_local_files_the_page_names_but_cannot_find(self) -> None:
+        (self.site / "here.css").write_text("body { background: white; }", encoding="utf-8")
+        (self.directory / "outside.css").write_text("body { color: black; }", encoding="utf-8")
+        page = self.fixture(
+            '<link rel="stylesheet" href="here.css"><link rel="stylesheet" href="styles/gone.css">'
+            '<link rel="stylesheet" href="../outside.css"><img src="gone.png"><p>Visible text</p>'
+        )
+
+        result = self.inspect("shot", page, "--widths", "320")
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        report = self.report("shot")
+        site = self.site.resolve()  # The long form of the path, as the browser reports it.
+        gone = [(site / "styles" / "gone.css").as_uri(), (site / "gone.png").as_uri()]
+        # Files that load, and files the root blocks, are not missing.
+        self.assertEqual(report["missing_files"], sorted(gone))
+        self.assertEqual([entry["url"] for entry in report["blocked_requests"]],
+                         [(self.directory / "outside.css").resolve().as_uri()])
+        self.assertIn("Missing files: 2", result.stdout)
+
+    def walk(self, plan: Path) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "walkthrough", "--plan", str(plan), "--out", str(self.output)],
+            cwd=ROOT, capture_output=True, text=True, timeout=180,
+        )
+
+    def test_walkthrough_captures_every_planned_state_and_motion_at_each_width(self) -> None:
+        self.fixture("""
+            <style>
+                body { margin: 0; background: white; }
+                #empty { display: none; position: fixed; top: 0; right: 0; width: 40px; height: 40px; background: blue; }
+                #panel { transition: transform 300ms linear; width: 40px; height: 40px; background: red; }
+                #panel.open { transform: translateX(100px); }
+            </style>
+            <button>Open</button><div id="panel"></div><p id="still">Still</p><div id="empty"></div>
+            <script>
+                if (new URLSearchParams(location.search).get('state') === 'empty') {
+                    document.querySelector('#empty').style.display = 'block';
+                }
+                document.querySelector('button').onclick = () => document.querySelector('#panel').classList.add('open');
+            </script>
+        """)
+        plan = self.site / "walkthrough.json"
+        plan.write_text(json.dumps({
+            "page": "index.html",
+            "widths": [320, 240],
+            "states": {"empty": "Nothing yet"},
+            "motion": [
+                {"name": "open-panel", "state": "empty", "action": "click", "selector": "button"},
+                {"name": "hover-text", "action": "hover", "selector": "#still"},
+            ],
+        }), encoding="utf-8")
+
+        result = self.walk(plan)
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for width in (320, 240):
+            with Image.open(self.output / "states" / f"shot-{width}.png") as image:
+                self.assertNotEqual(image.getpixel((width - 10, 10)), (0, 0, 255))
+            with Image.open(self.output / "states" / f"shot-empty-{width}.png") as image:
+                self.assertEqual(image.getpixel((width - 10, 10)), (0, 0, 255))
+            frames = json.loads((self.output / "motion" / "open-panel" / str(width) / "frames.json").read_text(encoding="utf-8"))
+            self.assertEqual([item["properties"] for item in frames["animations"]], [["transform"]])
+            self.assertTrue((self.output / "motion" / "open-panel" / str(width) / "strip.png").is_file())
+        self.assertIn("Walkthrough: 2 states at 320, 240, 2 motion entries.", result.stdout)
+        self.assertIn("Total blocked requests: 0", result.stdout)
+        self.assertIn("Total missing files: 0", result.stdout)
+        # Hovering plain text moves nothing, so the summary names it, as it would a wrong selector.
+        self.assertIn("Motion with no animation: 2\n  hover-text at 320\n  hover-text at 240\nFailed: 0", result.stdout)
+
+    def test_walkthrough_rejects_a_plan_it_cannot_follow(self) -> None:
+        self.fixture("<p>Page</p>")
+        (self.directory / "outside.html").write_text("<p>Outside</p>", encoding="utf-8")
+        plan = self.site / "walkthrough.json"
+        for body, message in [
+            ({"page": "index.html", "motion": [{"name": "open", "state": "typo", "action": "click", "selector": "p"}]},
+             "state 'typo' is not in \"states\""),
+            ({"page": "index.html", "motion": [{"name": "a/b", "action": "click", "selector": "p"}]},
+             "must be usable as a file or folder name"),
+            ({"page": "index.html", "motion": [{"name": "open", "action": "drag", "selector": "p"}]},
+             "must be click, hover, or focus"),
+            ({"page": "index.html", "widths": [0]}, "positive whole numbers"),
+            ({"page": "../outside.html"}, "outside --root"),
+        ]:
+            with self.subTest(message=message):
+                plan.write_text(json.dumps(body), encoding="utf-8")
+                result = self.walk(plan)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+                self.assertFalse(self.output.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

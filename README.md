@@ -6,7 +6,7 @@ The name comes from the French word métier: the trade a person is best at.
 
 | Skill | Say | What it does |
 | --- | --- | --- |
-| [craft](skills/craft/SKILL.md) | `/craft` | Gathers real reference pictures, builds three finished designs you pick between on one canvas, then builds the one you pick. It only runs when you type it. Needs Playwright: see its [setup](skills/craft/README.md#setup). |
+| [craft](skills/craft/SKILL.md) | `/craft` | Gathers real reference pictures, builds three finished designs you pick between on one canvas, then builds the one you pick or packages it for someone else to build. It only runs when you type it. Needs Playwright: see its [setup](skills/craft/README.md#setup). |
 
 ## Install
 
