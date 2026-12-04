@@ -1,4 +1,4 @@
-"""Capture pages, audit visual values, sample animations, or save hosted images.
+"""Capture pages, audit visual values, sample animations, walk a prototype through its plan, or save hosted images.
 
 URL pages dismiss consent banners and settle before capture; local files are unchanged.
 """
@@ -1092,6 +1092,8 @@ def run(args, url, root, allowed_origin, tokens):
         try:
             if args.command == "image":
                 return save_image(playwright, browser, args, proxy, denials, output)
+            if args.command == "walkthrough":
+                return walkthrough(browser, args, url, root, denials, output)
             if args.command == "shot":
                 return capture(browser, args, urls, root, allowed_origin, tokens, output, denials)
             status = 0
@@ -1206,16 +1208,114 @@ def widths(value):
     return list(dict.fromkeys(positive_int(width) for width in value.split(",")))
 
 
-def states(value):
-    names = list(dict.fromkeys(name.strip() for name in value.split(",")))
+def state_names(names, kind="state"):
     for name in names:
+        if not isinstance(name, str):
+            raise ValueError(f"{kind} name {name!r} must be text")
         stem = name.partition(".")[0].rstrip()
         reserved = re.fullmatch(r"CON|CONIN\$|CONOUT\$|PRN|AUX|NUL|(?:COM|LPT)[0-9¹²³]", stem, re.IGNORECASE)
         if not name or name.endswith(".") or re.search(r'[<>:"/\\|?*\x00-\x1f]', name) or reserved:
-            raise argparse.ArgumentTypeError(f"state name {name!r} must be usable as a file or folder name")
+            raise ValueError(f"{kind} name {name!r} must be usable as a file or folder name")
     if len({name.casefold() for name in names}) != len(names):
-        raise argparse.ArgumentTypeError("state names must be distinct regardless of case")
+        raise ValueError(f"{kind} names must be distinct regardless of case")
     return names
+
+
+def states(value):
+    try:
+        return state_names(list(dict.fromkeys(name.strip() for name in value.split(","))))
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
+
+
+WALKTHROUGH_HELP = """Walk a prototype through the plan beside it. The plan is JSON:
+
+  {
+    "page": "prototype.html",
+    "widths": [1440, 390],
+    "states": {"empty": "No orders yet", "row-menu": "The menu open on a paid order"},
+    "motion": [
+      {"name": "open-filters", "state": "empty", "action": "click", "selector": "#filters"}
+    ]
+  }
+
+"page" is relative to the plan, and everything it loads must sit in the plan's folder.
+"widths" defaults to 1440 and 390. "states" maps each ?state= name to what it shows; the
+page with no state is captured too. Each "motion" entry is one row of the motion plan that
+a user starts: the action (click, hover, or focus) on the selector, in the named state or
+the page with no state, captured as a frame strip at every width.
+
+Captures go to OUT/states/ and OUT/motion/<name>/<width>/."""
+
+
+def load_plan(path):
+    plan = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(plan, dict) or not isinstance(plan.get("page"), str) or not plan["page"]:
+        raise ValueError('the plan needs "page": the prototype file, relative to the plan')
+    sizes = plan.get("widths", [1440, 390])
+    if not isinstance(sizes, list) or not sizes or any(type(width) is not int or width < 1 for width in sizes):
+        raise ValueError('"widths" must be a list of positive whole numbers')
+    shown = plan.get("states", {})
+    if not isinstance(shown, dict) or any(not isinstance(text, str) for text in shown.values()):
+        raise ValueError('"states" must map each state name to what it shows')
+    motion = plan.get("motion", [])
+    if not isinstance(motion, list) or any(not isinstance(entry, dict) for entry in motion):
+        raise ValueError('"motion" must be a list of entries')
+    state_names([entry.get("name") for entry in motion], "motion")
+    for entry in motion:
+        name = entry["name"]
+        if entry.get("action") not in {"click", "hover", "focus"}:
+            raise ValueError(f'motion {name!r}: "action" must be click, hover, or focus')
+        if not isinstance(entry.get("selector"), str) or not entry["selector"]:
+            raise ValueError(f'motion {name!r} needs a "selector"')
+        if entry.get("state") is not None and entry["state"] not in shown:
+            raise ValueError(f'motion {name!r}: state {entry["state"]!r} is not in "states"')
+    return {"page": plan["page"], "widths": list(dict.fromkeys(sizes)),
+            "states": state_names(list(shown)), "motion": motion}
+
+
+def walkthrough(browser, args, url, root, denials, output):
+    plan = args.plan_data
+    shared = {"url": None, "load_timeout": args.load_timeout, "keep_banners": args.keep_banners,
+              "color_scheme": args.color_scheme, "reduced_motion": args.reduced_motion}
+    folder = output / "states"
+    folder.mkdir(parents=True, exist_ok=True)
+    shot_args = argparse.Namespace(command="shot", width=plan["widths"][0], widths=plan["widths"],
+                                   viewport_height=900, clip=None, fold=False, **shared)
+    targets = [(None, url)] + [(state, state_url(url, state)) for state in plan["states"]]
+    status = capture(browser, shot_args, targets, root, None, {}, folder, denials)
+    reports = [("states", folder / "shot.json")]
+    for entry in plan["motion"]:
+        state = entry.get("state")
+        for width in plan["widths"]:
+            folder = output / "motion" / entry["name"] / str(width)
+            folder.mkdir(parents=True, exist_ok=True)
+            frame_args = argparse.Namespace(command="frames", width=width, action=entry["action"],
+                                            selector=entry["selector"], clip=None, frames=6, **shared)
+            target = state_url(url, state) if state is not None else url
+            status |= capture(browser, frame_args, [(state, target)], root, None, {}, folder, denials)
+            reports.append((f"{entry['name']} at {width}", folder / "frames.json"))
+    blocked, missing, still, failed = 0, 0, [], []
+    for label, report in reports:
+        data = json.loads(report.read_text(encoding="utf-8"))
+        blocked += len(data["blocked_requests"])
+        missing += len(data["missing_files"])
+        if "error" in data:
+            failed.append(f"{label}: {data['error'].splitlines()[0]}")
+        elif report.name == "frames.json" and not data["animations"]:
+            # A wrong selector or a motion the page never built both show up here.
+            still.append(label)
+    print(f"Walkthrough: {1 + len(plan['states'])} states at {', '.join(map(str, plan['widths']))}, "
+          f"{len(plan['motion'])} motion entries.")
+    print(f"Total blocked requests: {blocked}")
+    print(f"Total missing files: {missing}")
+    print(f"Motion with no animation: {len(still)}")
+    for label in still:
+        print(f"  {label}")
+    print(f"Failed: {len(failed)}")
+    for line in failed:
+        print(f"  {line}")
+    return status
 
 
 def parse_args():
@@ -1225,6 +1325,16 @@ def parse_args():
     audit_parser = commands.add_parser("audit", help="list distinct visual values and how often they occur")
     frames_parser = commands.add_parser("frames", help="sample the animations after an interaction")
     tab_parser = commands.add_parser("tab-order", help="record keyboard focus order and indicators")
+    walk_parser = commands.add_parser(
+        "walkthrough", help="capture every state a plan names at each width, and a frame strip for each motion",
+        description=WALKTHROUGH_HELP, formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    walk_parser.add_argument("--plan", type=Path, required=True, help="the plan, such as walkthrough.json beside the prototype")
+    walk_parser.add_argument("--out", type=Path, required=True, help="directory to write captures into")
+    walk_parser.add_argument("--color-scheme", choices=["light", "dark"], default="light")
+    walk_parser.add_argument("--reduced-motion", action="store_true")
+    # A plan's page is always a local file, so the options for web pages do not apply.
+    walk_parser.set_defaults(url=None, file=None, root=None, states=None, load_timeout=20, keep_banners=False)
     image_parser = commands.add_parser("image", help="download a hosted PNG, JPEG, WebP or GIF through the network proxy")
     image_parser.add_argument("--url", required=True, help="http(s) image URL")
     image_parser.add_argument("--out", type=Path, required=True)
@@ -1275,6 +1385,10 @@ def main():
     allowed_origin = None
     tokens = {}
     try:
+        if args.command == "walkthrough":
+            args.plan_data = load_plan(args.plan)
+            args.file = args.plan.parent / args.plan_data["page"]
+            args.root = args.plan.parent
         if args.url is not None:
             if urlsplit(args.url).scheme not in {"http", "https"}:
                 raise ValueError("--url accepts only http and https")
