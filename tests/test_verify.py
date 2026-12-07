@@ -3,6 +3,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import shutil
 from pathlib import Path
 
 
@@ -24,8 +25,14 @@ class VerifyTests(unittest.TestCase):
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content, encoding="utf-8")
+        shutil.copytree(SCRIPT.parents[1] / "hooks" / "src", root / "hooks" / "src")
+        shutil.copytree(SCRIPT.parents[1] / "hooks" / "bin", root / "hooks" / "bin")
         subprocess.run(["git", "init", "--quiet", str(root)], check=True, capture_output=True)
         subprocess.run(["git", "-C", str(root), "add", "."], check=True, capture_output=True)
+        for path in (root / "hooks" / "bin").iterdir():
+            if path.suffix not in {".exe", ".json"}:
+                subprocess.run(["git", "-C", str(root), "update-index", "--chmod=+x", path.relative_to(root).as_posix()],
+                               check=True, capture_output=True)
 
     def run_verifier(self, root):
         return subprocess.run(
@@ -41,6 +48,30 @@ class VerifyTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertTrue(result.stdout.endswith("All checks passed\n"), result.stdout)
             self.assertIn("PASS Plugin version (skipped: manifest has no . key)", result.stdout)
+
+    def test_changed_hook_source_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.make_repository(root)
+            with (root / "hooks" / "src" / "main.go").open("a", encoding="utf-8") as source:
+                source.write("\n// Changed source.\n")
+            result = self.run_verifier(root)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("FAIL Hook programs", result.stdout)
+            self.assertIn("source hash differs; run python scripts/build_hooks.py", result.stdout)
+
+    def test_changed_hook_program_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.make_repository(root)
+            program = root / "hooks" / "bin" / "output-style-nudge-windows-amd64.exe"
+            data = bytearray(program.read_bytes())
+            data[-1] ^= 1
+            program.write_bytes(data)
+            result = self.run_verifier(root)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("FAIL Hook programs", result.stdout)
+            self.assertIn("program hash differs or program missing; run python scripts/build_hooks.py", result.stdout)
 
     def test_test_folder_must_name_a_skill_and_be_found_by_unittest(self):
         with tempfile.TemporaryDirectory() as directory:

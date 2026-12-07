@@ -7,6 +7,11 @@ and use.
 Each skill has a self-contained folder under `skills/`. A skill's tests live in
 `tests/<skill>/`, beside an empty `__init__.py`; tests for the whole repository
 stay in `tests/` itself.
+Output styles live in `output-styles/`. The plugin's hooks live in `hooks/`,
+registered in `hooks/hooks.json`, and their tests sit in `tests/` itself.
+After changing `hooks/src`, run `python scripts/build_hooks.py` (needs Go
+1.27.4) and commit `hooks/bin` with the change. `scripts/verify.py` fails until
+you rebuild the programs.
 `scripts/verify.py` checks the repository. Guides live in `docs/`.
 
 Before every commit, run both checks from the repository root:

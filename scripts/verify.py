@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
 from pathlib import Path
 from urllib.parse import unquote
+
+from build_hooks import PROGRAMS, source_hash
 
 
 EMAIL = re.compile(r"[\w.!#$%&'*+/=?^`{|}~-]+@[\w-]+(?:\.[\w-]+)+")
@@ -169,6 +172,38 @@ def verify(root):
     except (OSError, ValueError, TypeError, AttributeError):
         fail(".release-please-manifest.json", 1, "cannot compare release and plugin versions")
     result("Plugin version", start, note)
+
+    start = len(failures)
+    rebuild = "run python scripts/build_hooks.py"
+    try:
+        source = root / "hooks" / "src"
+        programs = root / "hooks" / "bin"
+        manifest = json.loads((programs / "build.json").read_text(encoding="utf-8"))
+        if manifest["source_sha256"] != source_hash(source):
+            fail("hooks/src", 1, f"source hash differs; {rebuild}")
+        toolchain = re.search(r"^toolchain (\S+)$", (source / "go.mod").read_text(encoding="utf-8"), re.MULTILINE)
+        if not toolchain or manifest["go_version"] != toolchain[1]:
+            fail("hooks/bin/build.json", 1, f"Go version differs; {rebuild}")
+        if set(manifest["programs"]) != set(PROGRAMS):
+            fail("hooks/bin/build.json", 1, f"program list differs; {rebuild}")
+        for name in PROGRAMS:
+            path = programs / name
+            if not path.is_file() or manifest["programs"].get(name) != hashlib.sha256(path.read_bytes()).hexdigest():
+                fail(f"hooks/bin/{name}", 1, f"program hash differs or program missing; {rebuild}")
+        for path in programs.iterdir():
+            if path.name not in {*PROGRAMS, "build.json"}:
+                fail(path.relative_to(root), 1, f"extra program; {rebuild}")
+    except (OSError, ValueError, KeyError, TypeError):
+        fail("hooks/bin/build.json", 1, f"cannot verify hook programs; {rebuild}")
+    modes = subprocess.run(["git", "-C", str(root), "ls-files", "-s", "hooks/bin"],
+                           capture_output=True, text=True, check=False)
+    if modes.returncode:
+        fail("hooks/bin", 1, "git ls-files -s failed")
+    for entry in modes.stdout.splitlines():
+        metadata, path = entry.split("\t", 1)
+        if path.rsplit("/", 1)[-1] in PROGRAMS and not path.endswith(".exe") and metadata.split()[0] != "100755":
+            fail(path, 1, f"program must be executable; git update-index --chmod=+x {path}")
+    result("Hook programs", start)
 
     start = len(failures)
     private_file = root / ".private-words"
