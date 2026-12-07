@@ -5,7 +5,7 @@
     {
       "name": "metier",
       "source": "./",
-      "description": "Agent skills that replace generic AI output with work you can pick up and use. Starts with craft, which puts finished UI designs on one canvas to compare and prototype before Figma or code."
+      "description": "Agent skills that replace generic AI output with work you can pick up and use. Starts with craft, which puts finished UI designs on one canvas to compare and prototype before Figma or code. Also ships Straight, an output style that keeps replies to the point."
     }
   ]
 }

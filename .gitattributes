@@ -1,0 +1,5 @@
+# sh cannot run a script with Windows line endings.
+*.sh text eol=lf
+hooks/bin/* binary
+hooks/bin/build.json text eol=lf
+hooks/src/** text eol=lf

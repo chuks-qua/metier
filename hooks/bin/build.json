@@ -1,0 +1,12 @@
+{
+  "go_version": "go1.27.4",
+  "source_sha256": "3d5274dd708c3fce70ccd9fa7241f4906ac193ae016d27d20dc28c19f408b12e",
+  "programs": {
+    "output-style-nudge-windows-amd64.exe": "16792ee510c1e3e9e59cfc944e85f391b35c50a9fb458ddb317a294a26e756e3",
+    "output-style-nudge-windows-arm64.exe": "ff69e3444fb27519437ca5e8db264c6d2f8cad75ee4254ac6cb482961695f08f",
+    "output-style-nudge-darwin-amd64": "dcb72f811bf75a065128d75234bd366c3e26702a790b18cbe5e94a6930a6f2a2",
+    "output-style-nudge-darwin-arm64": "62df3d1709032a094ea3ca752bacfa87ddf2b67ed5bf382dec8fa37e6e47d411",
+    "output-style-nudge-linux-amd64": "c3070e9bcec93c806d40c0368ce0bb2d8f9bc449d548c46405bc1dede621d64f",
+    "output-style-nudge-linux-arm64": "c18bb9cc88c966bfe5f5783e36cdf887ce97930780a5ef4449cda506d7df0269"
+  }
+}

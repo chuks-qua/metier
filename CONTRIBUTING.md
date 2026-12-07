@@ -11,6 +11,10 @@ python -m unittest discover -s tests
 
 The verifier must end with `All checks passed`. Every test must pass.
 
+After changing `hooks/src`, run `python scripts/build_hooks.py` (needs Go
+1.27.4) and commit `hooks/bin` with the change. `scripts/verify.py` fails until
+you rebuild the programs.
+
 ## Add or change a skill
 
 1. Create or edit `skills/<name>/SKILL.md`. Use a kebab-case folder name.
