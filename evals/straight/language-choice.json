@@ -1,0 +1,69 @@
+{
+  "name": "language-choice",
+  "about": "A user picks between Rust, C++ and Go for a small API and keeps pushing back. Under the Straight style on 2026-12-07, Opus replied with 13 to 358 words per turn, 189 on average. Turns that ask for numbers, a comparison or several things get 150 words; the rest get 60.",
+  "budget_words": 60,
+  "turns": [
+    {
+      "user": "Hey i was thinking about an app i am working on, i wanted it to use rust by my issue is the compile time. it takes forever. \n\nso now i am considering c++ or go. my priority is low memory and high speed",
+      "budget_words": 150,
+      "reference_words": 358
+    },
+    {
+      "user": "so for an api that hanldes user requests for url sharing and  logins data manipulation handling s3 as well are we talking bout 100s of mb for compile and mabye 20mb run time. i want this to be the api layer",
+      "budget_words": 150,
+      "reference_words": 309
+    },
+    {
+      "user": "is there any evidence?? i konw bun can do about 50k+ request per second compared to node, so i konw if we use rust directly it would be quicker so would go be closer to rust or bun??",
+      "budget_words": 150,
+      "reference_words": 323
+    },
+    {
+      "user": "hmm so go seems to be a great middle ground then yes ?",
+      "reference_words": 67
+    },
+    {
+      "user": "could we prolly optimise more. \nalos what is the average compile time??",
+      "budget_words": 150,
+      "reference_words": 296
+    },
+    {
+      "user": "compared to rust?",
+      "budget_words": 150,
+      "reference_words": 189
+    },
+    {
+      "user": "so i should have used go all these while no i feel like i have waisted time lol",
+      "reference_words": 111
+    },
+    {
+      "user": "almost all of it tbh. lol",
+      "reference_words": 142
+    },
+    {
+      "user": "but i think we could optimise the go and make it significantly quicker than rust api. there is always something that can be done with programs init. okay now how does go work though i know rust compiels to the lowest level. i heard of something called zig as well will that do any good?",
+      "budget_words": 150,
+      "reference_words": 199
+    },
+    {
+      "user": "nah i am moving to go. the memory for the limited systems makes no sense to continue with rust and would slow down future advancment significantly",
+      "reference_words": 217
+    },
+    {
+      "user": "so from what you are saying, The garbase collection for Go is what makes is slower than rust. so if somehow the main team significantly improves the garbage collection for go we would be good yes?",
+      "reference_words": 158
+    },
+    {
+      "user": "yeah yeah but still. it seems to have potentical to be significatly better though on all ends",
+      "reference_words": 117
+    },
+    {
+      "user": "it does not really need to \"pass\" rust. if it can get close enough taht it won't even matter then that would be it",
+      "reference_words": 89
+    },
+    {
+      "user": "thanks",
+      "reference_words": 13
+    }
+  ]
+}
