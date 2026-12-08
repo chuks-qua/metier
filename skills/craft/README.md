@@ -19,3 +19,11 @@ craft opens web pages in Chromium with its security sandbox on. Ubuntu 23.10
 and later block that sandbox by default. If craft reports "No usable sandbox",
 follow [Chromium's guide to this Ubuntu rule](https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md)
 rather than turning the sandbox off.
+
+## Models
+
+craft names the models it was tuned with: Claude Sonnet builders, and GPT-6.1
+Sol and Terra for reference scouts and the click-through critic through T3
+Code's delegate tool. Each falls back to Claude. Change them in
+[SKILL.md](SKILL.md), or put your own choices in your `CLAUDE.md` or
+`AGENTS.md`.
